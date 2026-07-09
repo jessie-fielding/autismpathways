@@ -42,6 +42,7 @@ import {
   trackPurchaseCompleted,
   trackPurchaseFailed,
   trackHardshipApplicationStarted,
+  logEvent,
   useScreenTime,
 } from '../../lib/analytics';
 
@@ -49,6 +50,11 @@ import {
 const PRODUCT_ID_ANNUAL  = 'app.autismpathways.premium.sub.annual';
 const PRODUCT_ID_MONTHLY = 'app.autismpathways.premium.sub.monthly';
 const PRODUCT_IDS = [PRODUCT_ID_ANNUAL, PRODUCT_ID_MONTHLY];
+// One-time "Founding Supporter" lifetime unlock (non-consumable in-app product).
+// Create this product in App Store Connect + Google Play with this exact ID.
+// Until it exists in the stores, fetchProducts returns nothing and the button
+// stays hidden — so this is safe to ship before the product is approved.
+const PRODUCT_ID_LIFETIME = 'app.autismpathways.premium.lifetime';
 
 const FEATURES = [
   { icon: '🎙️', title: 'IEP Meeting Recorder',           sub: 'Record, transcribe & AI-summarize IEP meetings' },
@@ -74,17 +80,25 @@ export default function PaywallScreen() {
   const [purchasing, setPurchasing]     = useState(false);
   const [restoring, setRestoring]       = useState(false);
   const [iapReady, setIapReady]         = useState(false);
+  const [lifetimePrice, setLifetimePrice] = useState<string | null>(null);
+  // Tracks which product the in-flight purchase is, so the shared success
+  // listener can show the right message/analytics (refs avoid stale closures).
+  const purchaseKindRef = React.useRef<'sub' | 'lifetime'>('sub');
 
   const currentPrice = selectedPlan === 'annual' ? annualPrice : monthlyPrice;
   const priceLoaded  = currentPrice !== null;
 
   const onPurchaseSuccess = useCallback(async () => {
     await AsyncStorage.setItem(IAP_PURCHASED_KEY, 'true');
-    trackPurchaseCompleted(selectedPlan);
+    const isLifetime = purchaseKindRef.current === 'lifetime';
+    if (isLifetime) logEvent('founding_supporter_purchased');
+    else trackPurchaseCompleted(selectedPlan);
     setPurchasing(false);
     Alert.alert(
-      '🎉 Welcome to Premium!',
-      'You now have full access to all Autism Pathways features.',
+      isLifetime ? '💜 You’re a Founding Supporter!' : '🎉 Welcome to Premium!',
+      isLifetime
+        ? 'Everything is unlocked for life — no subscription, ever. Thank you for helping keep Autism Pathways alive for every family.'
+        : 'You now have full access to all Autism Pathways features.',
       [{ text: 'Start Exploring', onPress: () => router.replace('/(tabs)/dashboard') }]
     );
   }, [router]);
@@ -122,6 +136,14 @@ export default function PaywallScreen() {
           if (sub.productId === PRODUCT_ID_ANNUAL)  setAnnualPrice(price  ?? '$79.99');
           if (sub.productId === PRODUCT_ID_MONTHLY) setMonthlyPrice(price ?? '$14.99');
         });
+        // Founding Supporter lifetime (one-time). If the product isn't live in the
+        // stores yet, this returns nothing and the button simply stays hidden.
+        try {
+          const life = await fetchProducts({ skus: [PRODUCT_ID_LIFETIME], type: 'in-app' });
+          const lifeProduct: any = (life ?? [])[0];
+          const lp = lifeProduct?.localizedPrice ?? lifeProduct?.displayPrice ?? null;
+          if (lp) { setLifetimePrice(lp); logEvent('founding_supporter_viewed'); }
+        } catch { /* product not configured yet — keep hidden */ }
         setIapReady(true);
       } catch (e) {
         console.log('IAP setup error', e);
@@ -157,6 +179,7 @@ export default function PaywallScreen() {
       return;
     }
     const productId = selectedPlan === 'annual' ? PRODUCT_ID_ANNUAL : PRODUCT_ID_MONTHLY;
+    purchaseKindRef.current = 'sub';
     trackPaywallSubscribeTapped(selectedPlan);
     setPurchasing(true);
     try {
@@ -178,12 +201,33 @@ export default function PaywallScreen() {
     }
   };
 
+  const handleBuyLifetime = async () => {
+    if (!iapReady || !lifetimePrice) return;
+    purchaseKindRef.current = 'lifetime';
+    logEvent('founding_supporter_tapped');
+    setPurchasing(true);
+    try {
+      await requestPurchase({
+        type: 'in-app',
+        request: {
+          apple: { sku: PRODUCT_ID_LIFETIME },
+          google: { skus: [PRODUCT_ID_LIFETIME] },
+        },
+      });
+    } catch (e: any) {
+      setPurchasing(false);
+      if (e?.code !== ErrorCode.UserCancelled && e?.code !== 'E_USER_CANCELLED') {
+        Alert.alert('Error', e?.message || 'Could not start purchase. Please try again.');
+      }
+    }
+  };
+
   const handleRestore = async () => {
     setRestoring(true);
     try {
       const purchases = await getAvailablePurchases();
       const hasPremium = purchases.some(
-        p => p.productId === PRODUCT_ID_ANNUAL || p.productId === PRODUCT_ID_MONTHLY
+        p => p.productId === PRODUCT_ID_ANNUAL || p.productId === PRODUCT_ID_MONTHLY || p.productId === PRODUCT_ID_LIFETIME
       );
       if (hasPremium) {
         await AsyncStorage.setItem(IAP_PURCHASED_KEY, 'true');
@@ -277,6 +321,27 @@ export default function PaywallScreen() {
                 : `Save with annual — ${annualPrice ?? '$79.99'}/yr (~$6.67/mo) · tap to select`}
             </Text>
           </TouchableOpacity>
+
+          {/* Founding Supporter — one-time lifetime unlock (hidden until the
+              store product is live, so it's safe to ship before approval) */}
+          {lifetimePrice && (
+            <TouchableOpacity
+              style={styles.foundingCard}
+              onPress={handleBuyLifetime}
+              activeOpacity={0.9}
+              disabled={purchasing || !iapReady}
+            >
+              <Text style={styles.foundingTitle}>⭐ Become a Founding Supporter</Text>
+              <Text style={styles.foundingSub}>
+                Unlock everything for life with a one-time {lifetimePrice} — no subscription, ever. And you help keep Autism Pathways free for families who can’t pay.
+              </Text>
+              <View style={styles.foundingBtn}>
+                <Text style={styles.foundingBtnText}>
+                  {purchasing ? 'Please wait…' : `Unlock Lifetime — ${lifetimePrice}`}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          )}
 
           {/* Hardship callout */}
           <TouchableOpacity
@@ -504,6 +569,11 @@ const styles = StyleSheet.create({
   trialPillText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.white, textAlign: 'center' },
   annualFineprint: { marginTop: SPACING.md, paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm },
   annualFineprintText: { fontSize: 11, color: 'rgba(255,255,255,0.5)', textAlign: 'center', lineHeight: 16, textDecorationLine: 'underline' },
+  foundingCard: { width: '100%', backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1.5, borderColor: '#FFD87A', borderRadius: RADIUS.md, padding: SPACING.lg, marginTop: SPACING.lg },
+  foundingTitle: { fontSize: FONT_SIZES.md, fontWeight: '800', color: '#FFE9A8', textAlign: 'center', marginBottom: SPACING.xs },
+  foundingSub: { fontSize: 12, color: 'rgba(255,255,255,0.82)', textAlign: 'center', lineHeight: 18, marginBottom: SPACING.md },
+  foundingBtn: { backgroundColor: '#FFCE54', borderRadius: RADIUS.sm, paddingVertical: SPACING.md, alignItems: 'center' },
+  foundingBtnText: { color: '#5B4A17', fontSize: FONT_SIZES.sm, fontWeight: '800' },
   betaContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACING.xl },
   betaIcon: { fontSize: 56, marginBottom: SPACING.lg },
   betaTitle: { fontSize: FONT_SIZES.xxl, fontWeight: '800', color: COLORS.text, textAlign: 'center', marginBottom: SPACING.md },

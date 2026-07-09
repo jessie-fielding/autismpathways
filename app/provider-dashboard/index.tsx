@@ -213,6 +213,25 @@ export default function ProviderDashboard() {
             thumbColor={readyToConnect ? '#fff' : '#f4f3f4'}
           />
         </View>
+
+        {/* Roadmap notice — sets expectations that the provider experience is actively growing */}
+        <View style={{
+          flexDirection: 'row', alignItems: 'flex-start', gap: 12,
+          backgroundColor: '#EDE9FF', borderColor: '#D6CCFF', borderWidth: 1,
+          borderRadius: RADIUS.lg, padding: SPACING.md,
+          marginHorizontal: SPACING.lg, marginBottom: SPACING.md,
+        }}>
+          <Text style={{ fontSize: 20 }}>🚀</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: FONT_SIZES.md, fontWeight: '800', color: COLORS.purple, marginBottom: 2 }}>
+              Big things are coming — stay tuned
+            </Text>
+            <Text style={{ fontSize: FONT_SIZES.sm, color: COLORS.textLight, lineHeight: 19 }}>
+              We're building powerful new tools to help you fill your schedule with the right families. What you see today is just the beginning.
+            </Text>
+          </View>
+        </View>
+
         {/* Claim existing profile CTA */}
         <TouchableOpacity
           style={styles.claimBanner}
