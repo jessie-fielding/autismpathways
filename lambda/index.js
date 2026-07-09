@@ -52,9 +52,11 @@ function cognitoGetUser(accessToken) {
           return reject(new Error(parsed.message || 'Invalid token'));
         }
         const sub   = parsed.Username;
-        const email = (parsed.UserAttributes || []).find(a => a.Name === 'email')?.Value || '';
+        const attrs = parsed.UserAttributes || [];
+        const getAttr = (n) => attrs.find(a => a.Name === n)?.Value || '';
+        const email = getAttr('email');
         console.log('[cognitoGetUser] OK sub=' + sub + ' email=' + email);
-        resolve({ sub, email });
+        resolve({ sub, email, givenName: getAttr('given_name'), familyName: getAttr('family_name') });
       });
     });
     req.on('error', reject);
@@ -102,6 +104,17 @@ async function dbDelete(key) {
 function dbParse(item) {
   if (!item) return null;
   try { return JSON.parse(item.data.S); } catch(e) { return null; }
+}
+
+// Privacy-friendly forum display name: "First L." from the user's profile name;
+// never the raw email (which would expose Apple relay / phone synthetic addresses).
+function forumDisplayName(user, anonymous) {
+  if (anonymous) return 'Anonymous';
+  const gn = (user.givenName || '').trim();
+  const fn = (user.familyName || '').trim();
+  if (!gn) return 'A parent';
+  const first = gn.charAt(0).toUpperCase() + gn.slice(1);
+  return fn ? `${first} ${fn[0].toUpperCase()}.` : first;
 }
 
 // ─── Premium helpers ──────────────────────────────────────────────────────────
@@ -614,7 +627,7 @@ exports.handler = async (event) => {
         title: title.trim(),
         body: postBody.trim(),
         authorSub: user.sub,
-        authorDisplay: anonymous ? 'Anonymous' : user.email.split('@')[0],
+        authorDisplay: forumDisplayName(user, anonymous),
         anonymous: !!anonymous,
         createdAt: new Date().toISOString(),
         commentCount: 0,
@@ -692,7 +705,7 @@ exports.handler = async (event) => {
         parentId: parentId || null,
         body: commentBody.trim(),
         authorSub: user.sub,
-        authorDisplay: anonymous ? 'Anonymous' : user.email.split('@')[0],
+        authorDisplay: forumDisplayName(user, anonymous),
         anonymous: !!anonymous,
         createdAt: new Date().toISOString(),
         heartCount: 0
