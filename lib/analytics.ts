@@ -15,8 +15,20 @@
 import { useEffect, useRef } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import { Mixpanel } from 'mixpanel-react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const MIXPANEL_TOKEN = 'b2d115fd886e590ff58399184e38f918';
+
+// Founder/internal accounts to EXCLUDE from analytics + session replay, so our
+// own usage doesn't inflate the numbers. Matched case-insensitively.
+const DEV_EMAILS = new Set([
+  'apple_001644.e843ebd221c1422a9e200f9d83c09d7c.1537@privaterelay.appleid.com',
+  'contact@violetbridgefoundation.org',
+  'jessienrabe@gmail.com',
+]);
+function isDevEmail(email?: string | null): boolean {
+  return !!email && DEV_EMAILS.has(email.trim().toLowerCase());
+}
 
 // Singleton instance — initialized once, reused everywhere
 let _mixpanel: Mixpanel | null = null;
@@ -37,6 +49,15 @@ async function getMixpanel(): Promise<Mixpanel | null> {
         platform: 'mobile',
       });
       _mixpanel = mp;
+
+      // Exclude the founder's own devices from analytics + replay entirely.
+      try {
+        const storedEmail = await AsyncStorage.getItem('authUserEmail');
+        if (isDevEmail(storedEmail)) {
+          mp.optOutTracking();
+          return _mixpanel; // skip session replay too
+        }
+      } catch (_) {}
 
       // ── Session Replay ──────────────────────────────────────────────────────
       // Initialize session replay after Mixpanel is ready
@@ -99,6 +120,9 @@ export function identifyUser(userId: string, email?: string): void {
   getMixpanel().then((mp) => {
     if (!mp) return;
     try {
+      // Founder devices: opt out entirely so our own usage doesn't count.
+      if (isDevEmail(email)) { mp.optOutTracking(); return; }
+      mp.optInTracking();
       mp.identify(userId);
       if (email) { mp.getPeople().set({ $email: email }); }
     } catch (_) {}

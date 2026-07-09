@@ -10,6 +10,7 @@ import { storage } from '../services/storage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { COLORS, SPACING, FONT_SIZES, RADIUS, SHADOWS } from '../lib/theme';
 import { restoreFromCloud, hasLocalData, scheduleBackup } from '../services/cloudSync';
+import { trackSignUp } from '../lib/analytics';
 
 export default function CreateAccountScreen() {
   const router = useRouter();
@@ -69,6 +70,7 @@ export default function CreateAccountScreen() {
     const result = await confirmSignUp(email, code);
     setLoading(false);
     if (result.success) {
+      trackSignUp('email');
       await AsyncStorage.setItem('ap_parent_first_name', firstName.trim());
       if (relationship) await AsyncStorage.setItem('ap_parent_relationship', relationship);
       router.replace('/profile-setup');
@@ -91,6 +93,7 @@ export default function CreateAccountScreen() {
       const profile = await storage.getProfile();
       // New social sign-up: no profile yet → show onboarding first
       if (!profile) {
+        trackSignUp('google');
         router.replace('/profile-setup');
       } else {
         router.replace('/(tabs)/dashboard');
@@ -109,6 +112,7 @@ export default function CreateAccountScreen() {
       const profile = await storage.getProfile();
       // New social sign-up: no profile yet → show onboarding first
       if (!profile) {
+        trackSignUp('apple');
         router.replace('/profile-setup');
       } else {
         router.replace('/(tabs)/dashboard');
@@ -159,6 +163,7 @@ export default function CreateAccountScreen() {
         }
       }
       if (result.isNewUser) {
+        trackSignUp('phone');
         router.replace('/profile-setup');
       } else {
         router.replace('/(tabs)/dashboard');
