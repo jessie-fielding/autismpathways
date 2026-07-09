@@ -12,7 +12,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "app.autismpathways.app",
       "googleServicesFile": "./GoogleService-Info.plist",
-      "buildNumber": "682",
+      "buildNumber": "683",
       "infoPlist": {
         "NSFaceIDUsageDescription": "Autism Pathways uses Face ID to sign you in quickly and securely.",
         "NSPhotoLibraryUsageDescription": "Autism Pathways accesses your photo library to let you attach documents to your vault.",
@@ -85,7 +85,7 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "versionCode": 682,
+      "versionCode": 683,
       "package": "app.autismpathways.app",
       "googleServicesFile": "./google-services.json",
       "permissions": [
@@ -124,6 +124,14 @@
           "icon": "./assets/images/icon.png",
           "color": "#7C5CBF",
           "sounds": []
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "useLegacyPackaging": true
+          }
         }
       ]
     ],

@@ -858,19 +858,27 @@ exports.handler = async (event) => {
       console.error('DynamoDB OTP store error:', e);
       return respond(500, { error: 'Could not store OTP.' });
     }
-    // Send SMS via Twilio REST API
+    // ── Deliver the OTP via Twilio (SMS and/or an automated voice call) ────────
     const accountSid = process.env.TWILIO_ACCOUNT_SID;
     const authToken  = process.env.TWILIO_AUTH_TOKEN;
     const fromPhone  = process.env.TWILIO_PHONE_NUMBER;
-    if (!accountSid || !authToken || !fromPhone) {
+    // A2P 10DLC Messaging Service — when set, SMS goes through the approved campaign.
+    const messagingServiceSid = process.env.TWILIO_MESSAGING_SERVICE_SID;
+    // Voice-capable caller ID for phone-call delivery (falls back to fromPhone).
+    const voiceFrom = process.env.TWILIO_VOICE_NUMBER || fromPhone;
+    // Delivery channel: 'sms' (default), 'voice', or 'both'. Voice needs no 10DLC
+    // campaign, so it's the interim channel while the SMS campaign is in review.
+    const deliveryMode = (process.env.OTP_DELIVERY || 'sms').toLowerCase();
+    if (!accountSid || !authToken) {
       return respond(500, { error: 'SMS service not configured.' });
     }
-    const smsBody = `Your Autism Pathways code is: ${otp}. It expires in 10 minutes.`;
-    const postData = new URLSearchParams({ To: phone, From: fromPhone, Body: smsBody }).toString();
-    await new Promise((resolve, reject) => {
+
+    // Helper: POST form-encoded data to a Twilio REST resource.
+    const twilioPost = (resource, params) => new Promise((resolve, reject) => {
+      const postData = new URLSearchParams(params).toString();
       const req = https.request({
         hostname: 'api.twilio.com',
-        path: `/2010-04-01/Accounts/${accountSid}/Messages.json`,
+        path: `/2010-04-01/Accounts/${accountSid}/${resource}`,
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
@@ -881,22 +889,48 @@ exports.handler = async (event) => {
         let data = '';
         res.on('data', c => data += c);
         res.on('end', () => {
-          const parsed = JSON.parse(data);
-          if (res.statusCode >= 400) {
-            console.error('Twilio error:', parsed);
-            reject(new Error(parsed.message || 'Twilio error'));
-          } else {
-            resolve(parsed);
-          }
+          let parsed = {};
+          try { parsed = JSON.parse(data); } catch (_) {}
+          if (res.statusCode >= 400) reject(new Error(parsed.message || `Twilio error (${res.statusCode})`));
+          else resolve(parsed);
         });
       });
       req.on('error', reject);
       req.write(postData);
       req.end();
-    }).catch(e => {
-      console.error('Twilio SMS send error:', e);
-      return respond(500, { error: 'Could not send SMS. Please try again.' });
     });
+
+    const wantSms   = deliveryMode === 'sms'   || deliveryMode === 'both';
+    const wantVoice = deliveryMode === 'voice' || deliveryMode === 'both';
+    let delivered = false;
+
+    if (wantSms && (messagingServiceSid || fromPhone)) {
+      const smsParams = { To: phone, Body: `Your Autism Pathways code is: ${otp}. It expires in 10 minutes.` };
+      if (messagingServiceSid) smsParams.MessagingServiceSid = messagingServiceSid;
+      else smsParams.From = fromPhone;
+      try { await twilioPost('Messages.json', smsParams); delivered = true; }
+      catch (e) { console.error('Twilio SMS send error:', e?.message); }
+    }
+
+    if (wantVoice && voiceFrom) {
+      // Read the code digit-by-digit, twice, with pauses so it's easy to catch.
+      const spoken = otp.split('').join(', ');
+      const twiml =
+        `<Response>` +
+        `<Pause length="1"/>` +
+        `<Say voice="alice">Hello. This is Autism Pathways with your verification code.</Say>` +
+        `<Pause length="1"/>` +
+        `<Say voice="alice">Your code is, ${spoken}.</Say>` +
+        `<Pause length="1"/>` +
+        `<Say voice="alice">Again, your code is, ${spoken}. Goodbye.</Say>` +
+        `</Response>`;
+      try { await twilioPost('Calls.json', { To: phone, From: voiceFrom, Twiml: twiml }); delivered = true; }
+      catch (e) { console.error('Twilio voice send error:', e?.message); }
+    }
+
+    if (!delivered) {
+      return respond(500, { error: 'Could not send your code. Please try again.' });
+    }
     return respond(200, { success: true, message: 'OTP sent.' });
   }
 
@@ -1298,6 +1332,11 @@ exports.handler = async (event) => {
           }
         }));
       } catch(sesErr) { console.error('[SES] submission notify failed:', sesErr?.name, sesErr?.message, JSON.stringify(sesErr)); }
+      // Push notification to admin
+      await sendAdminPush(
+        '📥 New Provider Submission',
+        `${newSub.providerName} (${newSub.specialty}) was submitted for review.`
+      );
       return respond(201, { submission: newSub });
     } catch(e) { return respond(500, { error: 'Failed to save submission.' }); }
   }
@@ -1615,7 +1654,7 @@ exports.handler = async (event) => {
     try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
     let body;
     try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
-    const { deviceId, providerName, specialty, state, city, county, bio, medicaidAccepted, telehealth, acceptingNew, openToConnect, tags } = body;
+    const { deviceId, providerName, practiceName, specialty, state, city, county, bio, medicaidAccepted, telehealth, acceptingNew, openToConnect, tags, phone, website, npiNumber, einNumber, credentialPhotoUrl, verificationStatus } = body;
     if (!providerName || !specialty) return respond(400, { error: 'providerName and specialty are required.' });
     try {
       const item = await dbGet('admin_registered_providers');
@@ -1623,29 +1662,71 @@ exports.handler = async (event) => {
       const providers = Array.isArray(data.providers) ? data.providers : [];
       // Upsert by deviceId or userSub
       const idx = providers.findIndex(p => p.deviceId === deviceId || p.userSub === user.sub);
+      // Preserve existing practiceName and verification fields if not provided in this call
+      const existing = idx >= 0 ? providers[idx] : {};
+      // Determine verification status: if submitting new credentials, set to pending_review
+      const hasNewCredentials = npiNumber || einNumber || credentialPhotoUrl;
+      const newVerificationStatus = hasNewCredentials ? 'pending_review'
+        : (existing.verificationStatus || 'unverified');
+      // Track all historical deviceIds so we can always find old connection requests
+      const prevIds = existing.previousDeviceIds || [];
+      if (existing.deviceId && deviceId && existing.deviceId !== deviceId && !prevIds.includes(existing.deviceId)) {
+        prevIds.push(existing.deviceId);
+      }
       const providerDoc = {
-        id: idx >= 0 ? providers[idx].id : `prov_${Date.now()}_${Math.random().toString(36).slice(2,7)}`,
+        id: existing.id || `prov_${Date.now()}_${Math.random().toString(36).slice(2,7)}`,
         deviceId: deviceId || null,
+        previousDeviceIds: prevIds,
         userSub: user.sub,
         userEmail: user.email,
         providerName: providerName.trim(),
+        practiceName: practiceName || existing.practiceName || null,
         specialty,
-        state: state || null,
-        city: city || null,
-        county: county || null,
-        bio: bio || null,
+        state: state || existing.state || null,
+        city: city || existing.city || null,
+        county: county || existing.county || null,
+        phone: phone || existing.phone || null,
+        website: website || existing.website || null,
+        bio: bio || existing.bio || null,
         medicaidAccepted: !!medicaidAccepted,
         telehealth: !!telehealth,
         acceptingNew: acceptingNew !== false,
         openToConnect: !!openToConnect,
-        tags: Array.isArray(tags) ? tags : [],
+        tags: Array.isArray(tags) ? tags : (existing.tags || []),
+        npiNumber: npiNumber || existing.npiNumber || null,
+        einNumber: einNumber || existing.einNumber || null,
+        credentialPhotoUrl: credentialPhotoUrl || existing.credentialPhotoUrl || null,
+        verificationStatus: newVerificationStatus,
         lastSeenAt: new Date().toISOString(),
-        registeredAt: idx >= 0 ? providers[idx].registeredAt : new Date().toISOString(),
+        registeredAt: existing.registeredAt || new Date().toISOString(),
       };
       if (idx >= 0) providers[idx] = providerDoc;
       else providers.unshift(providerDoc);
       if (providers.length > 2000) providers.splice(2000);
       await dbPut('admin_registered_providers', { providers });
+      // Migrate connection requests from old deviceId to new deviceId
+      // (handles sign-out/reinstall where ap_device_id is regenerated)
+      if (deviceId && existing.deviceId && existing.deviceId !== deviceId) {
+        try {
+          const oldKey = `connection_requests:provider:${existing.deviceId}`;
+          const newKey = `connection_requests:provider:${deviceId}`;
+          const oldItem = await dbGet(oldKey);
+          const oldData = dbParse(oldItem) || { requests: [] };
+          if (oldData.requests && oldData.requests.length > 0) {
+            const newItem = await dbGet(newKey);
+            const newData = dbParse(newItem) || { requests: [] };
+            // Merge old requests into new key, deduplicating by id
+            const existingIds = new Set((newData.requests || []).map(r => r.id));
+            for (const r of oldData.requests) {
+              if (!existingIds.has(r.id)) newData.requests.push(r);
+            }
+            await dbPut(newKey, newData);
+            // Clear the old key to avoid stale data
+            await dbPut(oldKey, { requests: [] });
+            console.log(`[providers/register] Migrated ${oldData.requests.length} connection requests from ${existing.deviceId} to ${deviceId}`);
+          }
+        } catch(migErr) { console.error('[providers/register] connection migration error:', migErr?.message); }
+      }
       // Notify owner via SES if openToConnect is true
       if (openToConnect) {
         try {
@@ -1672,6 +1753,17 @@ exports.handler = async (event) => {
             }
           }));
         } catch(sesErr) { console.error('[SES] send failed:', sesErr?.name, sesErr?.message, JSON.stringify(sesErr)); }
+        // Push notification to admin
+        await sendAdminPush(
+          '🏥 New Provider Registered',
+          `${practiceName || providerName} (${specialty}) just registered and is open to connect.`
+        );
+      } else if (idx < 0) {
+        // New provider registered but not open to connect yet
+        await sendAdminPush(
+          '📝 New Provider Signed Up',
+          `${practiceName || providerName} created a provider profile. Review in Admin Dashboard.`
+        );
       }
       return respond(200, { success: true, provider: providerDoc });
     } catch(e) { return respond(500, { error: 'Could not save provider profile.' }); }
@@ -1716,6 +1808,9 @@ exports.handler = async (event) => {
   }
 
   // GET /api/providers/available  — public directory
+  // Returns two arrays: { openToConnect: [...], adminApproved: [...] }
+  // openToConnect = self-registered providers who opted in (openToConnect: true)
+  // adminApproved = submissions approved by admin — shown in main directory, NOT in Open to Connect section
   if (path === '/api/providers/available' && method === 'GET') {
     try {
       const qs = event.queryStringParameters || {};
@@ -1725,20 +1820,22 @@ exports.handler = async (event) => {
       // Self-registered providers who are open to connect
       const regItem = await dbGet('admin_registered_providers');
       const regData = dbParse(regItem) || { providers: [] };
-      const selfRegistered = (Array.isArray(regData.providers) ? regData.providers : []).filter(p => p.openToConnect);
+      let openToConnect = (Array.isArray(regData.providers) ? regData.providers : []).filter(p => p.openToConnect);
 
-      // Admin-approved submissions (always shown in directory)
+      // Admin-approved submissions — in main directory only, NOT in Open to Connect
       const subItem = await dbGet('admin_provider_submissions');
       const subData = dbParse(subItem) || { submissions: [] };
-      const approvedSubs = (Array.isArray(subData.submissions) ? subData.submissions : [])
+      let adminApproved = (Array.isArray(subData.submissions) ? subData.submissions : [])
         .filter(s => s.status === 'approved')
         .map(s => ({
           id: s.id,
           submissionId: s.id,
-          providerName: s.providerName,
+          providerName: s.providerName || s.provider_name || '',
+          practiceName: s.practiceName || s.practice_name || null,
           providerType: s.providerType || 'Provider',
-          specialty: s.specialty,
+          specialty: s.specialty || '',
           state: s.state || '',
+          county: s.county || '',
           phone: s.phone || '',
           website: s.website || '',
           description: s.description || '',
@@ -1750,17 +1847,643 @@ exports.handler = async (event) => {
           source: 'admin_approved',
         }));
 
-      // Merge: approved submissions first, then self-registered open-to-connect
-      // Deduplicate by submissionId to avoid double-listing
-      const approvedIds = new Set(approvedSubs.map(s => s.submissionId));
-      const filteredSelf = selfRegistered.filter(p => !approvedIds.has(p.submissionId));
-      let providers = [...approvedSubs, ...filteredSelf];
+      // Normalise self-registered field names to camelCase
+      // Only include verified providers in the live directory
+      openToConnect = openToConnect
+        .filter(p => p.verificationStatus !== 'rejected')
+        .map(p => ({
+          id: p.id || p.deviceId,
+          deviceId: p.deviceId,
+          providerName: p.providerName || p.provider_name || '',
+          practiceName: p.practiceName || p.practice_name || null,
+          specialty: p.specialty || '',
+          state: p.state || '',
+          county: p.county || '',
+          city: p.city || '',
+          phone: p.phone || '',
+          website: p.website || '',
+          acceptingNew: p.acceptingNew !== false,
+          medicaidAccepted: p.medicaidAccepted || false,
+          telehealth: p.telehealth || false,
+          bio: p.bio || null,
+          tags: p.tags || [],
+          lastSeenAt: p.lastSeenAt || null,
+          openToConnect: true,
+          verificationStatus: p.verificationStatus || 'unverified',
+          source: 'self_registered',
+        }));
 
-      if (filterState) providers = providers.filter(p => p.state === filterState);
-      if (filterSpecialty) providers = providers.filter(p => p.specialty === filterSpecialty);
-      return respond(200, providers);
+      if (filterState) {
+        openToConnect = openToConnect.filter(p => p.state === filterState);
+        adminApproved = adminApproved.filter(p => p.state === filterState);
+      }
+      if (filterSpecialty) {
+        openToConnect = openToConnect.filter(p => p.specialty === filterSpecialty);
+        adminApproved = adminApproved.filter(p => p.specialty === filterSpecialty);
+      }
+
+      return respond(200, { openToConnect, adminApproved });
     } catch(e) { return respond(500, { error: 'Could not fetch providers.' }); }
+  }
+
+  // ── Connection Requests ───────────────────────────────────────────────────────
+  // POST /api/connections/send
+  // Body: { providerId, providerName, providerSpecialty, providerCounty, requesterName, shareEmail, sharePhone, message }
+  // Auth: required (Cognito access token)
+  if (path === '/api/connections/send' && method === 'POST') {
+    const token = extractBearer(event);
+    if (!token) return respond(401, { error: 'Sign in to send a connection request.' });
+    let user;
+    try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const { providerId, providerName, providerSpecialty, providerCounty, requesterName, shareEmail, sharePhone, requesterPhone, message, insurance, hasMedicaid, okOutOfPocket, senderEmail: clientSenderEmail } = body;
+    if (!providerId || !requesterName) return respond(400, { error: 'providerId and requesterName are required.' });
+    try {
+      // Store request under the provider's key so they can retrieve it
+      const key = `connection_requests:provider:${providerId}`;
+      const item = await dbGet(key);
+      const data = dbParse(item) || { requests: [] };
+      // Prevent duplicate requests from same user to same provider
+      const alreadySent = data.requests.some(r => r.senderSub === user.sub && r.status === 'pending');
+      if (alreadySent) return respond(409, { error: 'You already have a pending request with this provider.' });
+      const newReq = {
+        id: `cr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        providerId,
+        providerName: providerName || '',
+        providerSpecialty: providerSpecialty || '',
+        providerCounty: providerCounty || '',
+        senderSub: user.sub,
+        // Use client-provided email if given (fixes Apple Sign In private relay addresses)
+        senderEmail: clientSenderEmail ? clientSenderEmail.trim() : user.email,
+        requesterName: requesterName.trim(),
+        shareEmail: !!shareEmail,
+        sharePhone: !!sharePhone,
+        requesterPhone: sharePhone && requesterPhone ? requesterPhone.trim() : null,
+        insurance: insurance ? insurance.trim() : null,
+        hasMedicaid: hasMedicaid === true || hasMedicaid === 'true' ? true : hasMedicaid === false || hasMedicaid === 'false' ? false : null,
+        okOutOfPocket: okOutOfPocket === true || okOutOfPocket === 'true' ? true : okOutOfPocket === false || okOutOfPocket === 'false' ? false : null,
+        message: (message || '').slice(0, 300),
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+      };
+      data.requests.unshift(newReq);
+      if (data.requests.length > 500) data.requests.splice(500);
+      await dbPut(key, data);
+
+      // Also store under sender's key so they can see their sent requests
+      const sentKey = `connection_requests:sender:${user.sub}`;
+      const sentItem = await dbGet(sentKey);
+      const sentData = dbParse(sentItem) || { requests: [] };
+      sentData.requests.unshift({ ...newReq });
+      if (sentData.requests.length > 200) sentData.requests.splice(200);
+      await dbPut(sentKey, sentData);
+
+            // SES notification to admin + provider
+      const { SESClient, SendEmailCommand } = require('@aws-sdk/client-ses');
+      const ses = new SESClient({ region: 'us-east-1' });
+      // Build insurance/payment summary
+      const insuranceLine = newReq.insurance ? `Insurance: ${newReq.insurance}` : 'Insurance: Not provided';
+      const medicaidLine = newReq.hasMedicaid === true ? 'Medicaid: Yes' : newReq.hasMedicaid === false ? 'Medicaid: No' : 'Medicaid: Not specified';
+      const oop = newReq.okOutOfPocket === true ? 'Open to private pay: Yes' : newReq.okOutOfPocket === false ? 'Open to private pay: No' : 'Open to private pay: Not specified';
+      const contactLine = shareEmail ? `Contact preference: Email (${newReq.senderEmail})` : sharePhone ? `Contact preference: Phone (${newReq.requesterPhone || 'not provided'})` : 'Contact preference: Neither (family will wait for provider to reach out)';
+      const emailBody = [
+        `A family has sent a connection request through Autism Pathways.`,
+        ``,
+        `FAMILY INFO`,
+        `Name: ${requesterName}`,
+        `${contactLine}`,
+        ``,
+        `INSURANCE & PAYMENT`,
+        insuranceLine,
+        medicaidLine,
+        oop,
+        ``,
+        `REQUEST DETAILS`,
+        `To Provider: ${providerName || providerId}`,
+        `Specialty: ${providerSpecialty || 'N/A'}`,
+        `County: ${providerCounty || 'N/A'}`,
+        `Message: ${message || '(none)'}`,
+        `Time: ${new Date().toISOString()}`,
+      ].join('\n');
+      try {
+        await ses.send(new SendEmailCommand({
+          Source: 'contact@autismpathways.app',
+          Destination: { ToAddresses: ['contact@autismpathways.app'] },
+          Message: {
+            Subject: { Data: `[AP] New Connection Request — ${requesterName} → ${providerName || providerId}` },
+            Body: { Text: { Data: emailBody } }
+          }
+        }));
+      } catch(sesErr) { console.error('[SES] connection send notification failed:', sesErr?.message); }
+      // Push notification to the provider (look up their push token by deviceId)
+      try {
+        const regItem2 = await dbGet('admin_registered_providers');
+        const regData2 = dbParse(regItem2) || { providers: [] };
+        const providerReg = (regData2.providers || []).find(p => p.deviceId === providerId || (p.previousDeviceIds || []).includes(providerId));
+        if (providerReg) {
+          const provPushItem = await dbGet(`push_token:${providerReg.userSub}`);
+          const provPushData = dbParse(provPushItem);
+          if (provPushData?.token) {
+            await fetch('https://exp.host/--/api/v2/push/send', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Accept-Encoding': 'gzip, deflate' },
+              body: JSON.stringify([{ to: provPushData.token, title: '🤝 New Connection Request', body: `${requesterName} has sent you an introduction request. Tap to review.`, sound: 'default', priority: 'high' }]),
+            });
+          }
+        }
+      } catch(pushErr) { console.error('[Push] provider push failed:', pushErr?.message); }
+      return respond(200, { success: true, request: newReq });
+    } catch(e) { console.error('connections/send error:', e); return respond(500, { error: 'Could not send request.' }); }
+  }
+
+  // GET /api/connections/received?providerId=X
+  // Returns all connection requests received by a provider
+  // Auth: required
+  if (path === '/api/connections/received' && method === 'GET') {
+    const token = extractBearer(event);
+    if (!token) return respond(401, { error: 'Auth required.' });
+    let user;
+    try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
+    const qs = event.queryStringParameters || {};
+    const providerId = qs.providerId;
+    if (!providerId) return respond(400, { error: 'providerId query param required.' });
+    try {
+      // Look up requests under the passed providerId (deviceId)
+      const key = `connection_requests:provider:${providerId}`;
+      const item = await dbGet(key);
+      const data = dbParse(item) || { requests: [] };
+      let allRequests = data.requests || [];
+
+      // Also look up by the provider's registered deviceId via userSub
+      // (handles case where provider reinstalled app and got a new deviceId,
+      //  or where the passed providerId doesn't match the stored deviceId)
+      try {
+        const regItem = await dbGet('admin_registered_providers');
+        const regData = dbParse(regItem) || { providers: [] };
+        const regProvider = (regData.providers || []).find(p => p.userSub === user.sub);
+        if (regProvider) {
+          // Build a list of all deviceIds to check (current + all historical)
+          const allDeviceIds = [
+            regProvider.deviceId,
+            ...(regProvider.previousDeviceIds || [])
+          ].filter(did => did && did !== providerId);
+          for (const altDid of allDeviceIds) {
+            const altKey = `connection_requests:provider:${altDid}`;
+            const altItem = await dbGet(altKey);
+            const altData = dbParse(altItem) || { requests: [] };
+            if (altData.requests && altData.requests.length > 0) {
+              const existingIds = new Set(allRequests.map(r => r.id));
+              for (const r of altData.requests) {
+                if (!existingIds.has(r.id)) allRequests.push(r);
+              }
+            }
+          }
+        }
+      } catch(lookupErr) { console.error('[connections/received] userSub lookup error:', lookupErr?.message); }
+
+      // Reveal contact info only for accepted requests
+      const requests = allRequests.map(r => {
+        if (r.status !== 'accepted') {
+          // Strip contact details from pending/declined
+          const { senderEmail, requesterPhone, ...safe } = r;
+          return safe;
+        }
+        return r; // accepted: return full record including senderEmail + requesterPhone
+      });
+      return respond(200, requests);
+    } catch(e) { return respond(500, { error: 'Could not fetch requests.' }); }
+  }
+
+  // PUT /api/connections/respond
+  // Body: { requestId, providerId, status: 'accepted' | 'declined' }
+  // Auth: required
+  if (path === '/api/connections/respond' && method === 'PUT') {
+    const token = extractBearer(event);
+    if (!token) return respond(401, { error: 'Auth required.' });
+    let user;
+    try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const { requestId, providerId, status, denialReason } = body;
+    if (!requestId || !providerId || !['accepted', 'declined'].includes(status)) {
+      return respond(400, { error: 'requestId, providerId, and status (accepted|declined) are required.' });
+    }
+    try {
+      const respondedAt = new Date().toISOString();
+      // Update in provider's received list
+      // First try the passed providerId, then fall back to the registered deviceId
+      // (handles the case where the provider signed out/reinstalled and got a new deviceId)
+      let key = `connection_requests:provider:${providerId}`;
+      let item = await dbGet(key);
+      let data = dbParse(item) || { requests: [] };
+      let idx = data.requests.findIndex(r => r.id === requestId);
+      if (idx === -1) {
+        // Try the registered deviceId for this provider's userSub
+        try {
+          const regItem = await dbGet('admin_registered_providers');
+          const regData = dbParse(regItem) || { providers: [] };
+          const regProvider = (regData.providers || []).find(p => p.userSub === user.sub);
+          if (regProvider) {
+            const allDeviceIds = [
+              regProvider.deviceId,
+              ...(regProvider.previousDeviceIds || [])
+            ].filter(did => did && did !== providerId);
+            for (const altDid of allDeviceIds) {
+              const altKey = `connection_requests:provider:${altDid}`;
+              const altItem = await dbGet(altKey);
+              const altData = dbParse(altItem) || { requests: [] };
+              const altIdx = altData.requests.findIndex(r => r.id === requestId);
+              if (altIdx !== -1) {
+                key = altKey;
+                data = altData;
+                idx = altIdx;
+                break;
+              }
+            }
+          }
+        } catch(lookupErr) { console.error('[connections/respond] userSub lookup error:', lookupErr?.message); }
+      }
+      if (idx === -1) return respond(404, { error: 'Request not found.' });
+      const updatedReq = { ...data.requests[idx], status, respondedAt, ...(denialReason ? { denialReason } : {}) };
+      data.requests[idx] = updatedReq;
+      await dbPut(key, data);
+      // Update in sender's sent list
+      const senderSub = updatedReq.senderSub;
+      const senderEmail = updatedReq.senderEmail;
+      if (senderSub) {
+        const sentKey = `connection_requests:sender:${senderSub}`;
+        const sentItem = await dbGet(sentKey);
+        const sentData = dbParse(sentItem) || { requests: [] };
+        const sIdx = sentData.requests.findIndex(r => r.id === requestId);
+        if (sIdx !== -1) {
+          sentData.requests[sIdx] = { ...sentData.requests[sIdx], status, respondedAt, ...(denialReason ? { denialReason } : {}) };
+          await dbPut(sentKey, sentData);
+        }
+      }
+      // Notify parent by email when provider accepts or declines
+      if (status === 'accepted' && senderEmail) {
+        try {
+          const { SESClient, SendEmailCommand } = require('@aws-sdk/client-ses');
+          const ses = new SESClient({ region: 'us-east-1' });
+          const providerDisplay = updatedReq.providerName || providerId;
+          await ses.send(new SendEmailCommand({
+            Source: 'contact@autismpathways.app',
+            Destination: { ToAddresses: [senderEmail] },
+            Message: {
+              Subject: { Data: `✅ ${providerDisplay} accepted your connection request on Autism Pathways` },
+              Body: { Text: { Data: [
+                `Hi ${updatedReq.requesterName || 'there'},`,
+                '',
+                `Great news! ${providerDisplay} has accepted your connection request on Autism Pathways.`,
+                '',
+                'Open the app and go to My Connections to see their response and contact details.',
+                '',
+                '— The Autism Pathways Team',
+              ].join('\n') } }
+            }
+          }));
+        } catch(sesErr) { console.error('[SES] parent accept notification failed:', sesErr?.message); }
+      }
+      // Notify parent by email when provider declines
+      if (status === 'declined' && senderEmail) {
+        try {
+          const { SESClient, SendEmailCommand } = require('@aws-sdk/client-ses');
+          const ses = new SESClient({ region: 'us-east-1' });
+          const providerDisplay = updatedReq.providerName || providerId;
+          const reasonLine = denialReason ? `\nReason: ${denialReason}` : '';
+          await ses.send(new SendEmailCommand({
+            Source: 'contact@autismpathways.app',
+            Destination: { ToAddresses: [senderEmail] },
+            Message: {
+              Subject: { Data: `Update on your connection request to ${providerDisplay}` },
+              Body: { Text: { Data: [
+                `Hi ${updatedReq.requesterName || 'there'},`,
+                '',
+                `${providerDisplay} was unable to accept your connection request at this time.${reasonLine}`,
+                '',
+                'You can continue browsing the provider directory to find other providers who may be a good fit.',
+                '',
+                '— The Autism Pathways Team',
+              ].join('\n') } }
+            }
+          }));
+        } catch(sesErr) { console.error('[SES] parent decline notification failed:', sesErr?.message); }
+      }
+      // Push notification to the requester (parent) when provider responds
+      if (senderSub) {
+        try {
+          const senderPushItem = await dbGet(`push_token:${senderSub}`);
+          const senderPushData = dbParse(senderPushItem);
+          if (senderPushData?.token) {
+            const providerDisplay = updatedReq.providerName || providerId;
+            const pushTitle = status === 'accepted'
+              ? `✅ ${providerDisplay} accepted your request!`
+              : `Update from ${providerDisplay}`;
+            const pushBody = status === 'accepted'
+              ? 'Open Autism Pathways to see their contact details.'
+              : 'They were unable to accept at this time. Tap to browse other providers.';
+            await fetch('https://exp.host/--/api/v2/push/send', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Accept-Encoding': 'gzip, deflate' },
+              body: JSON.stringify([{ to: senderPushData.token, title: pushTitle, body: pushBody, sound: 'default', priority: 'high' }]),
+            });
+          }
+        } catch(pushErr) { console.error('[Push] parent push failed:', pushErr?.message); }
+      }
+      // Build response — include contact info for provider if accepted
+      const responsePayload = { success: true, status, respondedAt };
+      if (status === 'accepted') {
+        responsePayload.contactInfo = {
+          requesterName: updatedReq.requesterName,
+          shareEmail: updatedReq.shareEmail,
+          sharePhone: updatedReq.sharePhone,
+          email: updatedReq.shareEmail ? updatedReq.senderEmail : null,
+          phone: updatedReq.sharePhone ? updatedReq.requesterPhone : null,
+          insurance: updatedReq.insurance || null,
+          hasMedicaid: updatedReq.hasMedicaid,
+          okOutOfPocket: updatedReq.okOutOfPocket,
+          message: updatedReq.message || null,
+        };
+      }
+      return respond(200, responsePayload);
+    } catch(e) { console.error('connections/respond error:', e); return respond(500, { error: 'Could not update request.' }); }
+  }
+
+  // GET /api/connections/sent
+  // Returns all connection requests sent by the authenticated user
+  // Auth: required
+  if (path === '/api/connections/sent' && method === 'GET') {
+    const token = extractBearer(event);
+    if (!token) return respond(401, { error: 'Auth required.' });
+    let user;
+    try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
+    try {
+      const key = `connection_requests:sender:${user.sub}`;
+      const item = await dbGet(key);
+      const data = dbParse(item) || { requests: [] };
+      return respond(200, data.requests || []);
+    } catch(e) { return respond(500, { error: 'Could not fetch sent requests.' }); }
+  }
+
+  // PUT /api/admin/providers/:id/verify  — approve or reject provider verification
+  if (path.match(/^\/api\/admin\/providers\/[^/]+\/verify$/) && method === 'PUT') {
+    const token = extractBearer(event);
+    if (!token) return respond(401, { error: 'Auth required.' });
+    try { await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
+    const provId = path.split('/')[4];
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const { verificationStatus } = body;
+    if (!['verified', 'rejected'].includes(verificationStatus)) return respond(400, { error: 'verificationStatus must be verified or rejected.' });
+    try {
+      const item = await dbGet('admin_registered_providers');
+      const data = dbParse(item) || { providers: [] };
+      const idx = data.providers.findIndex(p => p.id === provId);
+      if (idx === -1) return respond(404, { error: 'Provider not found.' });
+      data.providers[idx] = { ...data.providers[idx], verificationStatus, verifiedAt: new Date().toISOString() };
+      await dbPut('admin_registered_providers', { providers: data.providers });
+      // Notify provider by email
+      const provEmail = data.providers[idx].userEmail;
+      const provName = data.providers[idx].practiceName || data.providers[idx].providerName || 'your practice';
+      if (provEmail) {
+        try {
+          const { SESClient, SendEmailCommand } = require('@aws-sdk/client-ses');
+          const ses = new SESClient({ region: 'us-east-1' });
+          const subject = verificationStatus === 'verified'
+            ? `✅ Your Autism Pathways provider profile is verified!`
+            : `Update on your Autism Pathways verification request`;
+          const bodyText = verificationStatus === 'verified'
+            ? [`Hi,`, '', `Great news! ${provName} has been verified on Autism Pathways. Your profile is now live in the provider directory and families can send you connection requests.`, '', '— The Autism Pathways Team']
+            : [`Hi,`, '', `We were unable to verify the credentials submitted for ${provName}. Please update your profile with valid credentials (NPI number, EIN, or a credential photo) and resubmit.`, '', 'If you have questions, reply to this email.', '', '— The Autism Pathways Team'];
+          await ses.send(new SendEmailCommand({
+            Source: 'contact@autismpathways.app',
+            Destination: { ToAddresses: [provEmail] },
+            Message: { Subject: { Data: subject }, Body: { Text: { Data: bodyText.join('\n') } } }
+          }));
+        } catch(sesErr) { console.error('[SES] verify notify failed:', sesErr?.message); }
+      }
+      return respond(200, { success: true });
+    } catch(e) { return respond(500, { error: 'Could not update verification.' }); }
+  }
+
+  // GET /api/providers/search?q=query  — search directory listings for claim flow
+  if (path === '/api/providers/search' && method === 'GET') {
+    const qs = event.queryStringParameters || {};
+    const q = (qs.q || '').toLowerCase().trim();
+    if (!q || q.length < 2) return respond(400, { error: 'Query must be at least 2 characters.' });
+    try {
+      // Search admin_provider_submissions (the main directory)
+      const subItem = await dbGet('admin_provider_submissions');
+      const subData = dbParse(subItem) || { submissions: [] };
+      const results = (Array.isArray(subData.submissions) ? subData.submissions : [])
+        .filter(s => {
+          const name = (s.providerName || s.provider_name || '').toLowerCase();
+          const practice = (s.practiceName || s.practice_name || '').toLowerCase();
+          return name.includes(q) || practice.includes(q);
+        })
+        .slice(0, 20)
+        .map(s => ({
+          id: s.id,
+          name: s.practiceName || s.practice_name || s.providerName || s.provider_name || '',
+          specialty: s.specialty || '',
+          state: s.state || '',
+          city: s.city || '',
+          phone: s.phone || '',
+          website: s.website || '',
+        }));
+      return respond(200, { results });
+    } catch(e) { return respond(500, { error: 'Search failed.' }); }
+  }
+
+  // POST /api/providers/claim  — provider claims an existing directory listing
+  if (path === '/api/providers/claim' && method === 'POST') {
+    const token = extractBearer(event);
+    if (!token) return respond(401, { error: 'Auth required.' });
+    let user;
+    try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const { listingId, listingName, verificationInfo, claimantEmail } = body;
+    if (!listingId || !verificationInfo) return respond(400, { error: 'listingId and verificationInfo are required.' });
+    try {
+      const claimDoc = {
+        id: `claim_${Date.now()}_${Math.random().toString(36).slice(2,7)}`,
+        listingId,
+        listingName: listingName || '',
+        claimantSub: user.sub,
+        claimantEmail: claimantEmail || user.email,
+        verificationInfo,
+        status: 'pending_review',
+        submittedAt: new Date().toISOString(),
+      };
+      const item = await dbGet('admin_provider_claims');
+      const data = dbParse(item) || { claims: [] };
+      data.claims.unshift(claimDoc);
+      if (data.claims.length > 500) data.claims.splice(500);
+      await dbPut('admin_provider_claims', { claims: data.claims });
+      // Notify admin
+      try {
+        const { SESClient, SendEmailCommand } = require('@aws-sdk/client-ses');
+        const ses = new SESClient({ region: 'us-east-1' });
+        await ses.send(new SendEmailCommand({
+          Source: 'contact@autismpathways.app',
+          Destination: { ToAddresses: ['contact@autismpathways.app'] },
+          Message: {
+            Subject: { Data: `📋 Provider Claim Request — ${listingName || listingId}` },
+            Body: { Text: { Data: [
+              `A provider has submitted a claim for an existing directory listing.`,
+              '',
+              `Listing: ${listingName || listingId}`,
+              `Claimant: ${claimantEmail || user.email}`,
+              `Verification: ${verificationInfo}`,
+              `Submitted: ${claimDoc.submittedAt}`,
+              '',
+              'Review in Admin Dashboard → Providers tab.',
+            ].join('\n') } }
+          }
+        }));
+      } catch(sesErr) { console.error('[SES] claim notify failed:', sesErr?.message); }
+      return respond(200, { success: true, claim: claimDoc });
+    } catch(e) { return respond(500, { error: 'Could not submit claim.' }); }
+  }
+
+  // GET /api/admin/debug/connections?deviceId=X  — TEMP: read raw connection requests for a deviceId
+  if (path === '/api/admin/debug/connections' && method === 'GET') {
+    const qs = event.queryStringParameters || {};
+    const did = qs.deviceId;
+    if (!did) {
+      // Return all registered providers with their deviceIds
+      try {
+        const regItem = await dbGet('admin_registered_providers');
+        const regData = dbParse(regItem) || { providers: [] };
+        return respond(200, { providers: (regData.providers || []).map(p => ({ id: p.id, deviceId: p.deviceId, userSub: p.userSub, userEmail: p.userEmail, providerName: p.providerName, lastSeenAt: p.lastSeenAt })) });
+      } catch(e) { return respond(500, { error: e.message }); }
+    }
+    const isSender = qs.type === 'sender';
+    try {
+      const key = isSender ? `connection_requests:sender:${did}` : `connection_requests:provider:${did}`;
+      const item = await dbGet(key);
+      const data = dbParse(item) || { requests: [] };
+      return respond(200, { key, count: (data.requests || []).length, requests: (data.requests || []).map(r => ({ id: r.id, status: r.status, requesterName: r.requesterName, senderSub: r.senderSub, providerId: r.providerId, providerName: r.providerName, createdAt: r.createdAt })) });
+    } catch(e) { return respond(500, { error: e.message }); }
+  }
+
+  // POST /api/admin/debug/migrate-connections  — TEMP: manually migrate connection requests
+  // Body: { fromDeviceId, toDeviceId }
+  if (path === '/api/admin/debug/migrate-connections' && method === 'POST') {
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const { fromDeviceId, toDeviceId } = body;
+    if (!fromDeviceId || !toDeviceId) return respond(400, { error: 'fromDeviceId and toDeviceId required.' });
+    try {
+      const oldKey = `connection_requests:provider:${fromDeviceId}`;
+      const newKey = `connection_requests:provider:${toDeviceId}`;
+      const oldItem = await dbGet(oldKey);
+      const oldData = dbParse(oldItem) || { requests: [] };
+      const newItem = await dbGet(newKey);
+      const newData = dbParse(newItem) || { requests: [] };
+      const existingIds = new Set((newData.requests || []).map(r => r.id));
+      let migrated = 0;
+      for (const r of (oldData.requests || [])) {
+        if (!existingIds.has(r.id)) { newData.requests.push(r); migrated++; }
+      }
+      await dbPut(newKey, newData);
+      // Also update the registered provider's deviceId
+      const regItem = await dbGet('admin_registered_providers');
+      const regData = dbParse(regItem) || { providers: [] };
+      const idx = regData.providers.findIndex(p => p.deviceId === fromDeviceId);
+      if (idx !== -1) {
+        regData.providers[idx].deviceId = toDeviceId;
+        await dbPut('admin_registered_providers', { providers: regData.providers });
+      }
+      return respond(200, { success: true, migrated, from: fromDeviceId, to: toDeviceId });
+    } catch(e) { return respond(500, { error: e.message }); }
+  }
+
+  // GET /api/admin/providers/claims  — list pending claims for admin review
+  if (path === '/api/admin/providers/claims' && method === 'GET') {
+    const token = extractBearer(event);
+    if (!token) return respond(401, { error: 'Auth required.' });
+    try { await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
+    try {
+      const item = await dbGet('admin_provider_claims');
+      const data = dbParse(item) || { claims: [] };
+      return respond(200, { claims: data.claims || [] });
+    } catch(e) { return respond(500, { error: 'Could not fetch claims.' }); }
+  }
+
+  // PUT /api/admin/providers/claims/:claimId  — approve or deny a claim
+  if (path.startsWith('/api/admin/providers/claims/') && method === 'PUT') {
+    const token = extractBearer(event);
+    if (!token) return respond(401, { error: 'Auth required.' });
+    try { await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
+    const claimId = path.split('/').pop();
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const { status } = body; // 'approved' | 'denied'
+    if (!['approved', 'denied'].includes(status)) return respond(400, { error: 'status must be approved or denied.' });
+    try {
+      const item = await dbGet('admin_provider_claims');
+      const data = dbParse(item) || { claims: [] };
+      const idx = data.claims.findIndex(c => c.id === claimId);
+      if (idx === -1) return respond(404, { error: 'Claim not found.' });
+      data.claims[idx] = { ...data.claims[idx], status, reviewedAt: new Date().toISOString() };
+      await dbPut('admin_provider_claims', { claims: data.claims });
+      return respond(200, { success: true });
+    } catch(e) { return respond(500, { error: 'Could not update claim.' }); }
+  }
+
+  // POST /api/admin/register-push-token  (auth required — admin only)
+  if (path === '/api/admin/register-push-token' && method === 'POST') {
+    const admin = await verifyAdmin(event);
+    if (!admin) return respond(403, { error: 'Admin only.' });
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const { pushToken } = body;
+    if (!pushToken) return respond(400, { error: 'pushToken required.' });
+    try {
+      await dbPut('admin_push_tokens', { tokens: [pushToken], updatedAt: new Date().toISOString() });
+      return respond(200, { success: true });
+    } catch(e) { return respond(500, { error: 'Could not save push token.' }); }
+  }
+
+  // POST /api/push/register  (auth required — any user)
+  // Body: { pushToken }
+  // Stores the Expo push token keyed by the user's Cognito sub
+  if (path === '/api/push/register' && method === 'POST') {
+    const token = extractBearer(event);
+    if (!token) return respond(401, { error: 'Auth required.' });
+    let user;
+    try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const { pushToken } = body;
+    if (!pushToken) return respond(400, { error: 'pushToken required.' });
+    try {
+      await dbPut(`push_token:${user.sub}`, { token: pushToken, updatedAt: new Date().toISOString() });
+      return respond(200, { success: true });
+    } catch(e) { return respond(500, { error: 'Could not save push token.' }); }
   }
 
   return respond(404, { error: 'Not found.' });
 };
+
+// ── Helper: send Expo push notification to admin ──────────────────────────────
+async function sendAdminPush(title, body) {
+  try {
+    // Use the shared dbGet helper which uses the correct TABLE constant
+    const item = await dbGet('admin_push_tokens');
+    const stored = dbParse(item);
+    if (!stored) return;
+    const tokens = stored.tokens || [];
+    if (!tokens.length) return;
+    const res = await fetch('https://exp.host/--/api/v2/push/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Accept-Encoding': 'gzip, deflate' },
+      body: JSON.stringify(tokens.map(to => ({ to, title, body, sound: 'default', priority: 'high' }))),
+    });
+    const result = await res.json();
+    console.log('[Push] sendAdminPush result:', JSON.stringify(result).slice(0, 200));
+  } catch(e) { console.error('[Push] sendAdminPush failed:', e?.message); }
+}

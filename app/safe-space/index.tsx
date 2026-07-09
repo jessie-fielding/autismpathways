@@ -525,22 +525,33 @@ export default function SafeSpaceScreen() {
 
           <Text style={styles.readingBody}>{entry.body}</Text>
 
-          {/* Share to community — Coming Soon */}
-          <View style={[styles.shareSection, { opacity: 0.85 }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-              <Text style={styles.shareSectionTitle}>Share with Community</Text>
-              <View style={{ backgroundColor: COLORS.purple, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 }}>
-                <Text style={{ color: '#fff', fontSize: 10, fontWeight: '700', letterSpacing: 0.5 }}>COMING SOON</Text>
-              </View>
-            </View>
+          {/* Share to community */}
+          <View style={styles.shareSection}>
+            <Text style={styles.shareSectionTitle}>Share with Community</Text>
             <Text style={styles.shareSectionSub}>
-              Community posts are coming soon! We’re building a safe, moderated space for AP parents to share wins and support each other.
+              Post this entry to the moderated AP parent community — share a win or ask for support. You choose named or anonymous.
             </Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+              <TouchableOpacity
+                style={[styles.viewCommunityBtn, { flex: 1, opacity: sharing ? 0.6 : 1 }]}
+                disabled={sharing}
+                onPress={() => shareToForum(entry, false)}
+              >
+                <Text style={styles.viewCommunityBtnText}>👤 Share as me</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.viewCommunityBtn, { flex: 1, opacity: sharing ? 0.6 : 1 }]}
+                disabled={sharing}
+                onPress={() => shareToForum(entry, true)}
+              >
+                <Text style={styles.viewCommunityBtnText}>🙈 Anonymously</Text>
+              </TouchableOpacity>
+            </View>
             <TouchableOpacity
-              style={styles.viewCommunityBtn}
+              style={[styles.viewCommunityBtn, { marginTop: 8 }]}
               onPress={() => router.push('/safe-space/community')}
             >
-              <Text style={styles.viewCommunityBtnText}>🌸 Preview Community Feed →</Text>
+              <Text style={styles.viewCommunityBtnText}>🌸 View Community Feed →</Text>
             </TouchableOpacity>
           </View>
 

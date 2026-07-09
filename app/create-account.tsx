@@ -199,7 +199,7 @@ export default function CreateAccountScreen() {
             {step === 'phone' ? (
               <>
                 <Text style={styles.phoneHint}>
-                  We'll text you a 6-digit code — no password needed.
+                  We'll text or call you a 6-digit code — no password needed.
                 </Text>
 
                 {/* Optional name fields for new users */}
@@ -265,7 +265,7 @@ export default function CreateAccountScreen() {
             ) : step === 'phone-verify' ? (
               <>
                 <Text style={styles.verifyBody}>
-                  We texted a 6-digit code to{"\n"}
+                  We sent a 6-digit code to{"\n"}
                   <Text style={styles.verifyEmail}>{phone}</Text>
                 </Text>
 

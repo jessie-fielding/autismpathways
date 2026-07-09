@@ -75,6 +75,42 @@ function getCurrentSession(): Promise<CognitoUserSession | null> {
 
 const AuthContext = createContext(undefined as any);
 
+// ── Push token registration ───────────────────────────────────────────────────
+// Registers this device's Expo push token for the signed-in user so the backend
+// can deliver connection-request and accept/decline notifications. Previously this
+// only ran on the Settings and Provider Dashboard screens, so most users never
+// registered a token — and the DB had ZERO tokens, meaning no push ever worked.
+// This runs for every signed-in user on app open instead.
+const EAS_PROJECT_ID = '429f799b-1ef4-410c-a473-2eba40f30df4';
+let _pushRegisterInFlight = false;
+
+export async function registerPushTokenForCurrentUser(): Promise<void> {
+  if (_pushRegisterInFlight) return;
+  _pushRegisterInFlight = true;
+  try {
+    const Notifications = require('expo-notifications');
+    // Only register if notification permission is ALREADY granted — don't fire a
+    // surprise system prompt here (the app has a dedicated permission-prompt UX).
+    // Newly-granted users get registered on their next app open.
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status !== 'granted') return;
+    const tokenData = await Notifications.getExpoPushTokenAsync({ projectId: EAS_PROJECT_ID });
+    const pushToken = tokenData?.data;
+    if (!pushToken) return;
+    const authToken = await getValidToken();
+    if (!authToken) return;
+    await fetch('https://inu3nb5lrfvftfyiwprftqshpy0zcegu.lambda-url.us-east-2.on.aws/api/push/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+      body: JSON.stringify({ pushToken }),
+    });
+  } catch {
+    // Non-fatal: simulators, web, or denied permission
+  } finally {
+    _pushRegisterInFlight = false;
+  }
+}
+
 export function AuthProvider({ children }: any) {
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -85,6 +121,12 @@ export function AuthProvider({ children }: any) {
   useEffect(() => {
     checkAuthStatus();
   }, []);
+
+  // Register this device's push token whenever the user is signed in, so push
+  // notifications (connection requests / accepts) can actually be delivered.
+  useEffect(() => {
+    if (isSignedIn) registerPushTokenForCurrentUser();
+  }, [isSignedIn]);
 
   const checkAuthStatus = async () => {
     // ── Fast path: check stored token immediately (no network call) ──────────

@@ -11,7 +11,6 @@ import React, { useState, useCallback } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, Linking, Modal,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -56,7 +55,16 @@ export default function ProviderConnections() {
     setRequests(all);
   }, []);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  // Load on focus AND poll every 15s while the screen is open, so a provider
+  // sitting on this screen sees new requests arrive live (previously they only
+  // refreshed on focus change / re-login).
+  useFocusEffect(
+    useCallback(() => {
+      load();
+      const interval = setInterval(load, 15000);
+      return () => clearInterval(interval);
+    }, [load])
+  );
 
   const filtered = requests.filter((r) => r.status === activeTab);
 
@@ -88,36 +96,8 @@ export default function ProviderConnections() {
             await load();
 
             if (status === 'accepted') {
-              // Option C: notify both sides simultaneously
-              // 1. Notify the owner/provider (in-app confirmation)
-              const contactDetail = req.shareEmail
-                ? `Email: ${req.requesterEmail || 'shared via app'}`
-                : req.sharePhone
-                ? `Phone: ${req.requesterPhone || 'shared via app'}`
-                : 'They have chosen not to share contact info yet — reach out through the app.';
-
-              // 2. Notify the family (via owner notification API)
-              try {
-                const profileRaw = await AsyncStorage.getItem('profile');
-                const profile = profileRaw ? JSON.parse(profileRaw) : {};
-                const API_BASE = 'https://inu3nb5lrfvftfyiwprftqshpq.supabase.co';
-                await fetch(`${API_BASE}/api/notify/owner`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    subject: `🤝 Connection Accepted — ${req.requesterName}`,
-                    body: [
-                      `Great news! ${profile?.name || 'A provider'} has accepted ${req.requesterName}'s introduction request.`,
-                      ``,
-                      `Family contact preference: ${contactDetail}`,
-                      `Their message: ${req.message || '(none)'}`,
-                      ``,
-                      `Next step: reach out to the family through their preferred contact method.`,
-                    ].join('\n'),
-                  }),
-                });
-              } catch { /* non-blocking */ }
-
+              // The backend (/api/connections/respond) already notifies the
+              // family via push + email when we accept, so no client call is needed.
               Alert.alert(
                 '🤝 Connection Made!',
                 `You've accepted ${req.requesterName}'s request.\n\n${req.shareEmail || req.sharePhone ? 'Their contact info is now visible in the Accepted tab.' : 'They\'ve chosen not to share contact info yet.'}\n\nExpect them to reach out, or use the \"Forward to My Team\" button to pass this along to your intake coordinator.`,
@@ -294,9 +274,16 @@ export default function ProviderConnections() {
                         : req.sharePhone
                         ? `Contact preference: Phone (number not yet loaded)`
                         : `Contact preference: Not shared`;
+                      // Insurance & payment block (mirrors the card so the team gets it too)
+                      const insuranceLines = [
+                        req.insurance ? `  Insurance: ${req.insurance}` : null,
+                        req.hasMedicaid === true ? '  Medicaid: Yes' : req.hasMedicaid === false ? '  Medicaid: No' : null,
+                        req.okOutOfPocket === true ? '  Open to private pay: Yes' : req.okOutOfPocket === false ? '  Open to private pay: No' : null,
+                      ].filter(Boolean).join('\n');
+                      const insuranceBlock = insuranceLines ? `Insurance & Payment:\n${insuranceLines}\n` : '';
                       const subject = encodeURIComponent(`New Patient Intro Request — ${req.requesterName}`);
                       const body = encodeURIComponent(
-                        `Hi,\n\nA family has sent an introduction request through Autism Pathways.\n\nFamily name: ${req.requesterName}\n${contactLine}\nMessage: ${req.message || '(none)'}\nDate: ${new Date(req.createdAt).toLocaleDateString()}\n\nPlease follow up through your normal intake process.\n\nNote: This is a warm introduction request, not a clinical referral. No PHI was shared through the app.`
+                        `Hi,\n\nA family has sent an introduction request through Autism Pathways.\n\nFamily name: ${req.requesterName}\n${contactLine}\nMessage: ${req.message || '(none)'}\n${insuranceBlock}Date: ${new Date(req.createdAt).toLocaleDateString()}\n\nPlease follow up through your normal intake process.\n\nNote: This is a warm introduction request, not a clinical referral. No PHI was shared through the app.`
                       );
                       Linking.openURL(`mailto:?subject=${subject}&body=${body}`);
                     }}
