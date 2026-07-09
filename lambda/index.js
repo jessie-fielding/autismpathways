@@ -971,22 +971,26 @@ exports.handler = async (event) => {
     const { AdminCreateUserCommand, AdminSetUserPasswordCommand, AdminInitiateAuthCommand, ListUsersCommand } = require('@aws-sdk/client-cognito-identity-provider');
     const USER_POOL_ID = 'us-east-2_cRdQiPSDK';
     const CLIENT_ID    = '1pude0u2krj3qbt48ij0igooeb';
-    // Use phone as username (strip + for Cognito username)
-    const username = `phone_${phone.replace(/\+/g, '')}`;
+    // The Cognito pool requires email-format usernames (UsernameAttributes: email),
+    // so a raw "phone_..." username fails AdminCreateUser. Use a synthetic email
+    // derived from the phone number (never emailed — MessageAction SUPPRESS), and
+    // keep the real phone number as an attribute.
+    const username = `phone_${phone.replace(/\+/g, '')}@phone.autismpathways.app`;
     let userExists = false;
     try {
       const listRes = await cognito.send(new ListUsersCommand({
         UserPoolId: USER_POOL_ID,
-        Filter: `username = "${username}"`
+        Filter: `email = "${username}"`
       }));
       userExists = (listRes.Users || []).length > 0;
     } catch(e) { /* user not found */ }
     if (!userExists) {
       // Create new user
       const userAttrs = [
+        { Name: 'email', Value: username },
+        { Name: 'email_verified', Value: 'true' },
         { Name: 'phone_number', Value: phone },
-        { Name: 'phone_number_verified', Value: 'true' },
-        { Name: 'email_verified', Value: 'false' }
+        { Name: 'phone_number_verified', Value: 'true' }
       ];
       if (firstName) userAttrs.push({ Name: 'given_name', Value: firstName });
       if (lastName)  userAttrs.push({ Name: 'family_name', Value: lastName });
