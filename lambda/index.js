@@ -1742,7 +1742,7 @@ exports.handler = async (event) => {
     try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
     let body;
     try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
-    const { deviceId, providerName, practiceName, specialty, state, city, county, bio, medicaidAccepted, telehealth, acceptingNew, openToConnect, tags, phone, website, npiNumber, einNumber, credentialPhotoUrl, verificationStatus } = body;
+    const { deviceId, providerName, practiceName, specialty, state, city, county, bio, medicaidAccepted, telehealth, acceptingNew, openToConnect, tags, phone, website, npiNumber, einNumber, credentialPhotoUrl, verificationStatus, logoUrl, hoursText, agesServed, languages, insurances } = body;
     if (!providerName || !specialty) return respond(400, { error: 'providerName and specialty are required.' });
     try {
       const item = await dbGet('admin_registered_providers');
@@ -1775,6 +1775,11 @@ exports.handler = async (event) => {
         county: county || existing.county || null,
         phone: phone || existing.phone || null,
         website: website || existing.website || null,
+        logoUrl: logoUrl || existing.logoUrl || null,
+        hoursText: hoursText || existing.hoursText || null,
+        agesServed: agesServed || existing.agesServed || null,
+        languages: Array.isArray(languages) ? languages : (existing.languages || []),
+        insurances: Array.isArray(insurances) ? insurances : (existing.insurances || []),
         bio: bio || existing.bio || null,
         medicaidAccepted: !!medicaidAccepted,
         telehealth: !!telehealth,

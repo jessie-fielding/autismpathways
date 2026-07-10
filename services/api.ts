@@ -51,6 +51,11 @@ export interface ProviderRegistrationPayload {
   npiNumber?: string | null;
   einNumber?: string | null;
   credentialPhotoUrl?: string | null;
+  logoUrl?: string | null;
+  hoursText?: string | null;
+  agesServed?: string | null;
+  languages?: string[];
+  insurances?: string[];
 }
 
 export async function registerProviderProfile(payload: ProviderRegistrationPayload): Promise<void> {
