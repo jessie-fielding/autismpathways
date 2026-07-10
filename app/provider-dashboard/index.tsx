@@ -137,6 +137,10 @@ export default function ProviderDashboard() {
             tags: p.providerTags
               ? p.providerTags.split(',').map((t: string) => t.trim()).filter(Boolean)
               : (p.providerReasons || []),
+            hoursText: p.providerHours || null,
+            agesServed: p.providerAges || null,
+            languages: p.providerLanguages ? p.providerLanguages.split(',').map((s: string) => s.trim()).filter(Boolean) : [],
+            insurances: p.providerInsurances ? p.providerInsurances.split(',').map((s: string) => s.trim()).filter(Boolean) : [],
             openToConnect: profileOpenToConnect || currentRtc,
             acceptingNew: p.acceptingNew !== undefined ? !!p.acceptingNew : true,
             medicaidAccepted: !!p.medicaidAccepted,

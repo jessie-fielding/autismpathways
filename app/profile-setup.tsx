@@ -126,6 +126,10 @@ export default function ProfileSetupScreen() {
   const [providerWebsite, setProviderWebsite]     = useState('');
   const [providerBio, setProviderBio]             = useState('');
   const [providerTags, setProviderTags]           = useState('');
+  const [providerHours, setProviderHours]         = useState('');
+  const [providerAges, setProviderAges]           = useState('');
+  const [providerLanguages, setProviderLanguages] = useState('');
+  const [providerInsurances, setProviderInsurances] = useState('');
   const [acceptingNew, setAcceptingNew]           = useState(true);
   const [telehealth, setTelehealth]               = useState(false);
   // Verification
@@ -161,6 +165,10 @@ export default function ProfileSetupScreen() {
         if (p.providerWebsite) setProviderWebsite(p.providerWebsite);
         if (p.providerBio) setProviderBio(p.providerBio);
         if (p.providerTags) setProviderTags(p.providerTags);
+        if (p.providerHours) setProviderHours(p.providerHours);
+        if (p.providerAges) setProviderAges(p.providerAges);
+        if (p.providerLanguages) setProviderLanguages(p.providerLanguages);
+        if (p.providerInsurances) setProviderInsurances(p.providerInsurances);
         if (p.acceptingNew !== undefined) setAcceptingNew(!!p.acceptingNew);
         if (p.telehealth !== undefined) setTelehealth(!!p.telehealth);
         if (p.npiNumber) setNpiNumber(p.npiNumber);
@@ -310,6 +318,10 @@ export default function ProfileSetupScreen() {
           providerWebsite: providerWebsite.trim() || null,
           providerBio: providerBio.trim() || null,
           providerTags: providerTags.trim() || null,
+          providerHours: providerHours.trim() || null,
+          providerAges: providerAges.trim() || null,
+          providerLanguages: providerLanguages.trim() || null,
+          providerInsurances: providerInsurances.trim() || null,
           acceptingNew,
           telehealth,
           npiNumber: npiNumber.trim() || null,
@@ -551,6 +563,40 @@ export default function ProfileSetupScreen() {
                 onChangeText={setProviderBio}
                 multiline
                 maxLength={500}
+              />
+              <Text style={styles.label}>Ages Served</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. 18 months – adult"
+                placeholderTextColor={COLORS.textLight}
+                value={providerAges}
+                onChangeText={setProviderAges}
+              />
+              <Text style={styles.label}>Hours</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Mon–Fri, 8am–5pm"
+                placeholderTextColor={COLORS.textLight}
+                value={providerHours}
+                onChangeText={setProviderHours}
+              />
+              <Text style={styles.label}>Insurances Accepted (comma-separated)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Medicaid, Aetna, BCBS, Private pay"
+                placeholderTextColor={COLORS.textLight}
+                value={providerInsurances}
+                onChangeText={setProviderInsurances}
+                autoCapitalize="words"
+              />
+              <Text style={styles.label}>Languages (comma-separated)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. English, Spanish, ASL"
+                placeholderTextColor={COLORS.textLight}
+                value={providerLanguages}
+                onChangeText={setProviderLanguages}
+                autoCapitalize="words"
               />
               <Text style={styles.label}>Tags (comma-separated)</Text>
               <TextInput
