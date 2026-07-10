@@ -23,6 +23,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { storage } from '../services/storage';
 import { addChild, setActiveChildId, loadChildren } from '../services/childManager';
 import { scheduleBackup } from '../services/cloudSync';
+import { uploadProviderLogo } from '../services/api';
 import CityCountyAutocomplete from '../components/CityCountyAutocomplete';
 
 const AVATAR_EMOJIS = [
@@ -130,6 +131,27 @@ export default function ProfileSetupScreen() {
   const [providerAges, setProviderAges]           = useState('');
   const [providerLanguages, setProviderLanguages] = useState('');
   const [providerInsurances, setProviderInsurances] = useState('');
+  const [providerLogo, setProviderLogo]           = useState('');
+  const [logoUploading, setLogoUploading]         = useState(false);
+
+  const pickLogo = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (perm.status !== 'granted') { Alert.alert('Permission needed', 'Please allow photo access to add your logo.'); return; }
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: true, aspect: [1, 1], quality: 0.7 });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      setLogoUploading(true);
+      const mimeType = asset.mimeType || 'image/jpeg';
+      const url = await uploadProviderLogo(asset.uri, mimeType);
+      if (url) setProviderLogo(url);
+      else Alert.alert('Upload failed', 'Could not upload your logo. Please try again.');
+    } catch {
+      Alert.alert('Upload failed', 'Could not upload your logo. Please try again.');
+    } finally {
+      setLogoUploading(false);
+    }
+  };
   const [acceptingNew, setAcceptingNew]           = useState(true);
   const [telehealth, setTelehealth]               = useState(false);
   // Verification
@@ -169,6 +191,7 @@ export default function ProfileSetupScreen() {
         if (p.providerAges) setProviderAges(p.providerAges);
         if (p.providerLanguages) setProviderLanguages(p.providerLanguages);
         if (p.providerInsurances) setProviderInsurances(p.providerInsurances);
+        if (p.providerLogo) setProviderLogo(p.providerLogo);
         if (p.acceptingNew !== undefined) setAcceptingNew(!!p.acceptingNew);
         if (p.telehealth !== undefined) setTelehealth(!!p.telehealth);
         if (p.npiNumber) setNpiNumber(p.npiNumber);
@@ -322,6 +345,7 @@ export default function ProfileSetupScreen() {
           providerAges: providerAges.trim() || null,
           providerLanguages: providerLanguages.trim() || null,
           providerInsurances: providerInsurances.trim() || null,
+          providerLogo: providerLogo || null,
           acceptingNew,
           telehealth,
           npiNumber: npiNumber.trim() || null,
@@ -512,6 +536,24 @@ export default function ProfileSetupScreen() {
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Your Practice</Text>
               <Text style={styles.sectionSub}>Optional — only needed if you want to appear in the directory</Text>
+              <Text style={styles.label}>Practice Logo</Text>
+              <TouchableOpacity
+                onPress={pickLogo}
+                activeOpacity={0.8}
+                disabled={logoUploading}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: COLORS.bg, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.lavenderAccent, padding: SPACING.md, marginBottom: SPACING.md }}
+              >
+                {providerLogo ? (
+                  <Image source={{ uri: providerLogo }} style={{ width: 64, height: 64, borderRadius: 14, backgroundColor: COLORS.white }} />
+                ) : (
+                  <View style={{ width: 64, height: 64, borderRadius: 14, backgroundColor: COLORS.lavender, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ fontSize: 30, color: COLORS.purple, fontWeight: '300' }}>＋</Text>
+                  </View>
+                )}
+                <Text style={{ flex: 1, fontSize: FONT_SIZES.sm, color: COLORS.textMid, fontWeight: '600' }}>
+                  {logoUploading ? 'Uploading…' : (providerLogo ? 'Tap to change your logo' : 'Add your practice logo — a square image works best')}
+                </Text>
+              </TouchableOpacity>
               <Text style={styles.label}>Practice or Organization Name</Text>
               <TextInput
                 style={styles.input}

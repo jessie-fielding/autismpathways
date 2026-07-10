@@ -2590,6 +2590,35 @@ exports.handler = async (event) => {
     catch(e) { return respond(500, { error: 'Could not save your profile.' }); }
   }
 
+  // ── Provider logo upload ─────────────────────────────────────────────────────
+  // POST /api/providers/logo-upload-url  Body: { mimeType }
+  // Returns { uploadUrl, publicUrl } — PUT the image to uploadUrl, then save publicUrl.
+  if (path === '/api/providers/logo-upload-url' && method === 'POST') {
+    const token = extractBearer(event);
+    if (!token) return respond(401, { error: 'Auth required.' });
+    let user;
+    try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const mimeType = String(body.mimeType || 'image/jpeg').toLowerCase();
+    const extByType = { 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+    const ext = extByType[mimeType];
+    if (!ext) return respond(400, { error: 'Logo must be a JPEG, PNG, or WebP image.' });
+    const LOGO_BUCKET = 'ap-public-assets-988261628792-us-east-2';
+    const key = `logos/${user.sub}/${Date.now()}.${ext}`;
+    try {
+      // No explicit SSE header here so the client PUT only needs Content-Type;
+      // the bucket's default AES-256 encryption still applies to the stored object.
+      const uploadUrl = await getSignedUrl(
+        s3,
+        new PutObjectCommand({ Bucket: LOGO_BUCKET, Key: key, ContentType: mimeType }),
+        { expiresIn: 300 }
+      );
+      const publicUrl = `https://${LOGO_BUCKET}.s3.us-east-2.amazonaws.com/${key}`;
+      return respond(200, { uploadUrl, publicUrl });
+    } catch(e) { console.error('logo-upload-url error:', e?.message); return respond(500, { error: 'Could not create the upload link.' }); }
+  }
+
   return respond(404, { error: 'Not found.' });
 };
 

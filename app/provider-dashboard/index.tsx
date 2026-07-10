@@ -133,6 +133,7 @@ export default function ProviderDashboard() {
             county: p.county || null,
             phone: p.providerPhone || null,
             website: p.providerWebsite || null,
+            logoUrl: p.providerLogo || null,
             bio: p.providerBio || null,
             tags: p.providerTags
               ? p.providerTags.split(',').map((t: string) => t.trim()).filter(Boolean)

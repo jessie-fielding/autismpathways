@@ -79,6 +79,30 @@ export async function registerProviderProfile(payload: ProviderRegistrationPaylo
   }
 }
 
+// ── Provider logo upload ──────────────────────────────────────────────────────
+// Uploads a local image to the public assets bucket and returns its public URL.
+export async function uploadProviderLogo(localUri: string, mimeType: string): Promise<string | null> {
+  try {
+    const token = await getValidToken();
+    if (!token) return null;
+    const res = await fetch(`${AP_API_BASE}/api/providers/logo-upload-url`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ mimeType }),
+    });
+    if (!res.ok) return null;
+    const { uploadUrl, publicUrl } = await res.json();
+    if (!uploadUrl || !publicUrl) return null;
+    const blob = await (await fetch(localUri)).blob();
+    const put = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': mimeType }, body: blob });
+    if (!put.ok) return null;
+    return publicUrl as string;
+  } catch (e) {
+    console.warn('[API] uploadProviderLogo error:', e);
+    return null;
+  }
+}
+
 // ── Availability toggle ───────────────────────────────────────────────────────
 export async function setProviderAvailability(openToConnect: boolean): Promise<void> {
   try {
