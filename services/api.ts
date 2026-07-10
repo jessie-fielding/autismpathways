@@ -138,6 +138,11 @@ export interface LiveProvider {
   county: string | null;
   phone?: string | null;
   website?: string | null;
+  logoUrl?: string | null;
+  hoursText?: string | null;
+  agesServed?: string | null;
+  languages?: string[];
+  insurances?: string[];
   acceptingNew: boolean;
   medicaidAccepted: boolean;
   telehealth: boolean;

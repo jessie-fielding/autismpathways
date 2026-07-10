@@ -572,15 +572,7 @@ export default function ProviderDirectoryScreen() {
                 <TouchableOpacity
                   key={`live-${lp.id}-${idx}`}
                   style={styles.weavedLiveCard}
-                  onPress={() => router.push({
-                    pathname: '/request-connection',
-                    params: {
-                      providerId: String(lp.deviceId || lp.id),
-                      providerName: lp.practiceName || lp.providerName,
-                      providerSpecialty: lp.specialty,
-                      providerCounty: lp.county || '',
-                    },
-                  })}
+                  onPress={() => router.push({ pathname: '/provider-directory/detail', params: { id: String(lp.id) } })}
                   activeOpacity={0.85}
                 >
                   <View style={styles.weavedLiveAccent} />
@@ -663,15 +655,7 @@ export default function ProviderDirectoryScreen() {
           <TouchableOpacity
             key={`live-tail-${lp.id}`}
             style={styles.weavedLiveCard}
-            onPress={() => router.push({
-              pathname: '/request-connection',
-              params: {
-                providerId: String(lp.deviceId || lp.id),
-                providerName: lp.practiceName || lp.providerName,
-                providerSpecialty: lp.specialty,
-                providerCounty: lp.county || '',
-              },
-            })}
+            onPress={() => router.push({ pathname: '/provider-directory/detail', params: { id: String(lp.id) } })}
             activeOpacity={0.85}
           >
             <View style={styles.weavedLiveAccent} />

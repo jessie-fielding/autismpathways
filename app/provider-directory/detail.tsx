@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, Image,
   Linking, Alert, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { COLORS, SPACING, FONT_SIZES, RADIUS, SHADOWS } from '../../lib/theme';
 import { PROVIDERS, MEDICAL_PROVIDERS, Provider } from '../../lib/providerData';
 import { useIsPremium } from '../../hooks/useIsPremium';
 import { trackPaywallViewed } from '../../lib/analytics';
+import { fetchLiveProviders } from '../../services/api';
 const ALL_PROVIDERS_DETAIL = [...PROVIDERS, ...MEDICAL_PROVIDERS];
 
 const API_BASE = 'https://inu3nb5lrfvftfyiwprftqshpy0zcegu.lambda-url.us-east-2.on.aws';
@@ -73,6 +74,8 @@ export default function ProviderDetailScreen() {
   const [myState, setMyState] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [hasReviewed, setHasReviewed] = useState(false);
+  const [regProvider, setRegProvider] = useState<any | null>(null);
+  const [loadingReg, setLoadingReg] = useState(!provider);
 
   const reviewPostId = `provider_review_${id}`;
 
@@ -114,6 +117,22 @@ export default function ProviderDetailScreen() {
     AsyncStorage.getItem('ap_reviewer_name').then(v => { if (v) setMyName(v); });
     AsyncStorage.getItem('ap_reviewer_state').then(v => { if (v) setMyState(v); });
   }, [loadReviews, id]);
+
+  // If this id isn't a built-in provider, it belongs to a registered provider — fetch it.
+  useEffect(() => {
+    if (provider || !id) { setLoadingReg(false); return; }
+    let cancelled = false;
+    (async () => {
+      try {
+        const { openToConnect, adminApproved } = await fetchLiveProviders();
+        const all = [...openToConnect, ...adminApproved];
+        const found = all.find((p: any) => String(p.id) === String(id) || String(p.deviceId) === String(id));
+        if (!cancelled) setRegProvider(found || null);
+      } catch {}
+      if (!cancelled) setLoadingReg(false);
+    })();
+    return () => { cancelled = true; };
+  }, [id]);
 
   const submitReview = async () => {
     if (myRating === 0) { Alert.alert('Please select a star rating'); return; }
@@ -168,6 +187,115 @@ export default function ProviderDetailScreen() {
     }
   };
 
+  // ── Rich profile for a REGISTERED provider (logo + hours/ages/insurance/languages) ──
+  const renderRegisteredProvider = (rp: any) => {
+    const accent = SPECIALTY_COLORS[rp.specialty] || COLORS.purple;
+    const location = [rp.city, rp.county, rp.state].filter(Boolean).join(', ');
+    const hasDetails = rp.agesServed || rp.hoursText || (rp.insurances && rp.insurances.length) || (rp.languages && rp.languages.length);
+    return (
+      <View style={styles.container}>
+        <View style={[styles.header, { paddingTop: insets.top + SPACING.sm }]}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
+            <Text style={styles.backText}>← Back</Text>
+          </TouchableOpacity>
+          <Text style={styles.headerTitle} numberOfLines={1}>{rp.providerName}</Text>
+          <View style={{ width: 60 }} />
+        </View>
+        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          <View style={[styles.hero, { backgroundColor: accent + '18' }]}>
+            {rp.logoUrl ? (
+              <Image source={{ uri: rp.logoUrl }} style={styles.regLogo} resizeMode="cover" />
+            ) : (
+              <View style={[styles.heroAvatar, { backgroundColor: accent + '30' }]}>
+                <Text style={styles.heroEmoji}>🏥</Text>
+              </View>
+            )}
+            <Text style={styles.heroName}>{rp.providerName}</Text>
+            {rp.practiceName ? <Text style={styles.heroType}>{rp.practiceName}</Text> : null}
+            <View style={styles.heroBadges}>
+              {rp.acceptingNew ? (
+                <View style={styles.acceptingBadge}><Text style={styles.acceptingText}>✓ Accepting Patients</Text></View>
+              ) : (
+                <View style={styles.waitlistBadge}><Text style={styles.waitlistText}>⏳ Waitlist</Text></View>
+              )}
+              {rp.medicaidAccepted ? (<View style={styles.medicaidBadge}><Text style={styles.medicaidText}>Medicaid ✓</Text></View>) : null}
+              {rp.telehealth ? (<View style={styles.medicaidBadge}><Text style={styles.medicaidText}>Telehealth ✓</Text></View>) : null}
+            </View>
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Contact</Text>
+            {rp.phone ? (
+              <TouchableOpacity style={styles.contactRow} onPress={() => Linking.openURL(`tel:${String(rp.phone).replace(/[^0-9+]/g, '')}`)}>
+                <Text style={styles.contactIcon}>📞</Text><Text style={styles.contactText}>{rp.phone}</Text><Text style={styles.contactAction}>Call →</Text>
+              </TouchableOpacity>
+            ) : null}
+            {rp.website ? (
+              <TouchableOpacity style={styles.contactRow} onPress={() => Linking.openURL(rp.website).catch(() => Alert.alert('Could not open link'))}>
+                <Text style={styles.contactIcon}>🌐</Text><Text style={[styles.contactText, { color: COLORS.purple }]} numberOfLines={1}>{rp.website}</Text><Text style={styles.contactAction}>Visit →</Text>
+              </TouchableOpacity>
+            ) : null}
+            {location ? (
+              <View style={styles.contactRow}><Text style={styles.contactIcon}>📍</Text><Text style={styles.contactText}>{location}</Text></View>
+            ) : null}
+          </View>
+
+          {hasDetails ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Practice details</Text>
+              {rp.agesServed ? (<View style={styles.contactRow}><Text style={styles.contactIcon}>👶</Text><Text style={styles.contactText}>Ages served: {rp.agesServed}</Text></View>) : null}
+              {rp.hoursText ? (<View style={styles.contactRow}><Text style={styles.contactIcon}>🕐</Text><Text style={styles.contactText}>{rp.hoursText}</Text></View>) : null}
+              {rp.insurances && rp.insurances.length ? (<View style={styles.contactRow}><Text style={styles.contactIcon}>💳</Text><Text style={styles.contactText}>Insurance: {rp.insurances.join(', ')}</Text></View>) : null}
+              {rp.languages && rp.languages.length ? (<View style={styles.contactRow}><Text style={styles.contactIcon}>🗣️</Text><Text style={styles.contactText}>Languages: {rp.languages.join(', ')}</Text></View>) : null}
+            </View>
+          ) : null}
+
+          {rp.bio ? (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>About</Text>
+              <Text style={styles.aboutText}>{rp.bio}</Text>
+            </View>
+          ) : null}
+
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Specialty</Text>
+            <View style={[styles.specialtyPill, { backgroundColor: accent + '18' }]}>
+              <Text style={[styles.specialtyPillText, { color: accent }]}>{rp.specialty}</Text>
+            </View>
+            {rp.tags && rp.tags.length > 0 ? (
+              <View style={styles.tagRow}>
+                {rp.tags.map((tag: string, i: number) => (
+                  <View key={i} style={styles.tag}><Text style={styles.tagText}>{tag}</Text></View>
+                ))}
+              </View>
+            ) : null}
+          </View>
+
+          {rp.openToConnect ? (
+            <View style={styles.section}>
+              <TouchableOpacity style={styles.connectBtn} activeOpacity={0.85}
+                onPress={() => router.push({ pathname: '/request-connection', params: { providerId: rp.deviceId || String(rp.id), providerName: rp.providerName, providerSpecialty: rp.specialty, providerCounty: rp.county || '' } } as any)}>
+                <Text style={styles.connectBtnText}>🤝 Request a Connection</Text>
+              </TouchableOpacity>
+              <Text style={styles.connectHint}>Send a private introduction. {rp.providerName} will accept or decline.</Text>
+            </View>
+          ) : null}
+          <View style={{ height: 40 }} />
+        </ScrollView>
+      </View>
+    );
+  };
+
+  if (!provider && loadingReg) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator color={COLORS.purple} />
+      </View>
+    );
+  }
+  if (!provider && regProvider) {
+    return renderRegisteredProvider(regProvider);
+  }
   if (!provider) {
     return (
       <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
@@ -508,6 +636,10 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.xs, marginBottom: SPACING.sm,
   },
   specialtyPillText: { fontSize: FONT_SIZES.sm, fontWeight: '700' },
+  regLogo: { width: 84, height: 84, borderRadius: 20, marginBottom: SPACING.sm, backgroundColor: COLORS.white },
+  connectBtn: { backgroundColor: COLORS.purple, borderRadius: RADIUS.md, paddingVertical: SPACING.lg, alignItems: 'center', ...SHADOWS.md },
+  connectBtnText: { color: COLORS.white, fontSize: FONT_SIZES.md, fontWeight: '800' },
+  connectHint: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, textAlign: 'center', marginTop: SPACING.sm },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs },
   tag: {
     backgroundColor: COLORS.lavender, borderRadius: 6, paddingHorizontal: SPACING.sm, paddingVertical: 2,
