@@ -36,7 +36,7 @@ import * as AuthSession from 'expo-auth-session';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { awsConfig } from '../aws-config';
 import { clearCredentials } from './secureCredentials';
-import { identifyUser, resetUser, trackSignIn } from '../lib/analytics';
+import { identifyUser, resetUser, trackSignIn, logEvent } from '../lib/analytics';
 
 // ─── Cognito User Pool ────────────────────────────────────────────────────────
 
@@ -104,8 +104,11 @@ export async function registerPushTokenForCurrentUser(): Promise<void> {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
       body: JSON.stringify({ pushToken }),
     });
-  } catch {
-    // Non-fatal: simulators, web, or denied permission
+  } catch (e: any) {
+    // Non-fatal, but capture WHY — Android FCM token retrieval fails silently
+    // otherwise. Visible in device logs (logcat) + Mixpanel for non-founder testers.
+    console.warn('[push] registerPushTokenForCurrentUser failed:', e?.message || e);
+    try { logEvent('push_register_failed', { error: String(e?.message || e).slice(0, 200) }); } catch {}
   } finally {
     _pushRegisterInFlight = false;
   }

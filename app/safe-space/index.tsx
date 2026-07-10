@@ -49,6 +49,21 @@ const PROMPTS = [
   "A moment that was hard but...",
 ];
 
+// ── Community weekly prompts (rotating) — shown on the Safe Space home ─────────
+const COMMUNITY_PROMPTS = [
+  'What is one thing you wish other parents knew about being a special needs parent?',
+  "What's one thing you'd love the community's advice on — toileting, school, therapy?",
+  'What is something we should celebrate that your child did this week?',
+  'Tell us about you and your family.',
+  'What has been the most difficult challenge this week?',
+  "Looking back, what's one thing you'd tell yourself after your child's diagnosis?",
+  'What is one phrase or piece of advice from this journey that could help other parents?',
+];
+function currentWeeklyPrompt(): string {
+  const week = Math.floor(Date.now() / (7 * 24 * 60 * 60 * 1000));
+  return COMMUNITY_PROMPTS[week % COMMUNITY_PROMPTS.length];
+}
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface JournalEntry {
   id: string;
@@ -59,7 +74,7 @@ interface JournalEntry {
   updatedAt: string;
 }
 
-type ScreenView = 'list' | 'editor' | 'read';
+type ScreenView = 'home' | 'list' | 'editor' | 'read';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function fmtDate(iso: string): string {
@@ -93,7 +108,8 @@ export default function SafeSpaceScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const [view, setView]             = useState<ScreenView>('list');
+  const [view, setView]             = useState<ScreenView>('home');
+  const [preview, setPreview]       = useState<any[]>([]);
   const [entries, setEntries]       = useState<JournalEntry[]>([]);
   const [currentId, setCurrentId]   = useState<string | null>(null);
   const [title, setTitle]           = useState('');
@@ -111,6 +127,18 @@ export default function SafeSpaceScreen() {
   }, []));
 
   useChildChanged(() => { loadEntries(); });
+
+  // Fetch a small community preview for the Safe Space home
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/forum/posts`);
+        const data = await res.json();
+        const posts = Array.isArray(data?.posts) ? data.posts : Array.isArray(data) ? data : [];
+        setPreview(posts.slice(0, 2));
+      } catch {}
+    })();
+  }, []);
 
   // ── Storage ────────────────────────────────────────────────────────────────
   const loadEntries = async () => {
@@ -284,10 +312,10 @@ export default function SafeSpaceScreen() {
     <View style={{ flex: 1 }}>
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + SPACING.sm }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
+        <TouchableOpacity onPress={() => setView('home')} style={styles.backBtn} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
           <Text style={styles.backText}>← Back</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Safe Space</Text>
+        <Text style={styles.headerTitle}>My Journal</Text>
         <View style={{ width: 60 }} />
       </View>
       <View style={styles.rainbow} />
@@ -549,7 +577,7 @@ export default function SafeSpaceScreen() {
             </View>
             <TouchableOpacity
               style={[styles.viewCommunityBtn, { marginTop: 8 }]}
-              onPress={() => router.push('/safe-space/community')}
+              onPress={openCommunity}
             >
               <Text style={styles.viewCommunityBtnText}>🌸 View Community Feed →</Text>
             </TouchableOpacity>
@@ -578,9 +606,82 @@ export default function SafeSpaceScreen() {
     );
   };
 
+  // Gate community entry on having a community profile (first-run setup)
+  const openCommunity = async () => {
+    try {
+      const res = await lambdaFetch(`${API_BASE}/api/safespace/profile`, { method: 'GET' });
+      if (res.ok) {
+        const d = await res.json();
+        if (!d?.profile) { router.push('/safe-space/profile-setup' as any); return; }
+      }
+    } catch {}
+    router.push('/safe-space/community' as any);
+  };
+
+  // ── Render: Home (two-door landing) ────────────────────────────────────────
+  const renderHome = () => (
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{ paddingBottom: insets.bottom + SPACING.xxl }}
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={[styles.homeHero, { paddingTop: insets.top + SPACING.lg }]}>
+        <Text style={styles.homeGreet}>Hi 🌸</Text>
+        <Text style={styles.homeTitle}>Welcome to your safe space</Text>
+        <Text style={styles.homeSub}>Take a breath. Reflect on your own, or lean on parents who get it.</Text>
+      </View>
+
+      <View style={styles.doors}>
+        <TouchableOpacity style={[styles.door, styles.doorJournal]} activeOpacity={0.85} onPress={() => setView('list')}>
+          <View style={styles.doorBubble}><Text style={styles.doorEmoji}>📔</Text></View>
+          <Text style={[styles.doorTitle, { color: COLORS.purpleDark }]}>My journal</Text>
+          <Text style={styles.doorSub}>A private space, just for you.</Text>
+          <View style={styles.doorTag}><Text style={[styles.doorTagText, { color: COLORS.purple }]}>🔒 Only you</Text></View>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.door, styles.doorComm]} activeOpacity={0.85} onPress={openCommunity}>
+          <View style={styles.doorBubble}><Text style={styles.doorEmoji}>🫶</Text></View>
+          <Text style={[styles.doorTitle, { color: '#B85A32' }]}>Community</Text>
+          <Text style={styles.doorSub}>Parents who truly get it.</Text>
+          <View style={styles.doorTag}><Text style={[styles.doorTagText, { color: '#B85A32' }]}>💬 Talk & read</Text></View>
+        </TouchableOpacity>
+      </View>
+
+      <TouchableOpacity style={styles.promptCard} activeOpacity={0.9} onPress={openCommunity}>
+        <Text style={styles.promptEye}>🌱 This week's prompt</Text>
+        <Text style={styles.promptQ}>{currentWeeklyPrompt()}</Text>
+        <View style={styles.promptBtn}><Text style={styles.promptBtnText}>Share yours →</Text></View>
+      </TouchableOpacity>
+
+      <View style={styles.feedHead}>
+        <Text style={styles.feedHeadText}>From the community</Text>
+        <TouchableOpacity onPress={openCommunity}>
+          <Text style={styles.feedSeeAll}>See all →</Text>
+        </TouchableOpacity>
+      </View>
+
+      {preview.length === 0 ? (
+        <TouchableOpacity style={styles.previewEmpty} activeOpacity={0.9} onPress={openCommunity}>
+          <Text style={styles.previewEmptyText}>Be one of the first to share something 🌸</Text>
+        </TouchableOpacity>
+      ) : preview.map((p, i) => (
+        <TouchableOpacity key={p.id || i} style={styles.previewPost} activeOpacity={0.9} onPress={openCommunity}>
+          <View style={styles.previewRow}>
+            <View style={styles.previewAv}><Text style={styles.previewAvText}>{String(p.authorDisplay || 'A').slice(0, 1).toUpperCase()}</Text></View>
+            <Text style={styles.previewWho}>{p.authorDisplay || 'Anonymous'}</Text>
+          </View>
+          <Text style={styles.previewBody} numberOfLines={2}>{p.body || p.title || ''}</Text>
+          <Text style={styles.previewReact}>💛 {p.heartCount || 0}   💬 {p.commentCount || 0}</Text>
+        </TouchableOpacity>
+      ))}
+
+      <Text style={styles.homeFoot}>You're not doing this alone. 💜</Text>
+    </ScrollView>
+  );
+
   // ── Render: Main ───────────────────────────────────────────────────────────
   return (
     <View style={styles.container}>
+      {view === 'home' && renderHome()}
       {view === 'list' && renderList()}
       {view === 'editor' && renderEditor()}
       {view === 'read' && renderRead()}
@@ -594,6 +695,45 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.white,
   },
+  // ── Home: two-door landing ──
+  homeHero: {
+    backgroundColor: COLORS.purple,
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: SPACING.xl,
+    borderBottomLeftRadius: 26,
+    borderBottomRightRadius: 26,
+  },
+  homeGreet: { fontSize: 14, fontWeight: '700', color: 'rgba(255,255,255,0.9)', marginBottom: 4 },
+  homeTitle: { fontSize: 24, fontWeight: '800', color: COLORS.white, marginBottom: 6, letterSpacing: -0.3 },
+  homeSub: { fontSize: 14, lineHeight: 20, color: 'rgba(255,255,255,0.85)', maxWidth: 300 },
+  doors: { flexDirection: 'row', gap: 12, paddingHorizontal: SPACING.lg, marginTop: SPACING.lg },
+  door: { flex: 1, borderRadius: 22, padding: SPACING.lg, ...SHADOWS.md },
+  doorJournal: { backgroundColor: COLORS.lavender },
+  doorComm: { backgroundColor: COLORS.peach },
+  doorBubble: { width: 46, height: 46, borderRadius: 16, backgroundColor: COLORS.white, alignItems: 'center', justifyContent: 'center', marginBottom: 11 },
+  doorEmoji: { fontSize: 24 },
+  doorTitle: { fontSize: 16, fontWeight: '800', marginBottom: 3 },
+  doorSub: { fontSize: 12.5, lineHeight: 17, color: COLORS.textMid },
+  doorTag: { alignSelf: 'flex-start', backgroundColor: COLORS.white, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, marginTop: 10 },
+  doorTagText: { fontSize: 11, fontWeight: '700' },
+  promptCard: { backgroundColor: '#FCEAC5', borderRadius: 22, padding: SPACING.lg, marginHorizontal: SPACING.lg, marginTop: SPACING.md, ...SHADOWS.sm },
+  promptEye: { fontSize: 12, fontWeight: '800', letterSpacing: 0.3, color: '#8A6A1E', textTransform: 'uppercase' },
+  promptQ: { fontSize: 17, fontWeight: '700', lineHeight: 23, color: '#5A4410', marginVertical: 9 },
+  promptBtn: { backgroundColor: '#5A4410', borderRadius: 14, paddingVertical: 12, alignItems: 'center' },
+  promptBtnText: { color: '#FFF3D6', fontSize: 14.5, fontWeight: '700' },
+  feedHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: SPACING.lg, marginTop: SPACING.xl, marginBottom: SPACING.md },
+  feedHeadText: { fontSize: 16, fontWeight: '800', color: COLORS.text },
+  feedSeeAll: { fontSize: 13, fontWeight: '700', color: COLORS.purple },
+  previewPost: { backgroundColor: COLORS.white, borderRadius: 20, padding: 15, marginHorizontal: SPACING.lg, marginBottom: 11, borderWidth: 1, borderColor: '#F0ECF7', ...SHADOWS.sm },
+  previewRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+  previewAv: { width: 32, height: 32, borderRadius: 16, backgroundColor: COLORS.purpleLight, alignItems: 'center', justifyContent: 'center' },
+  previewAvText: { color: COLORS.white, fontSize: 13, fontWeight: '800' },
+  previewWho: { fontSize: 13.5, fontWeight: '700', color: COLORS.text },
+  previewBody: { fontSize: 14, lineHeight: 20, color: COLORS.textMid, marginBottom: 8 },
+  previewReact: { fontSize: 12.5, fontWeight: '700', color: COLORS.textLight },
+  previewEmpty: { backgroundColor: COLORS.lavender, borderRadius: 20, padding: SPACING.xl, marginHorizontal: SPACING.lg, alignItems: 'center' },
+  previewEmptyText: { fontSize: 14, fontWeight: '700', color: COLORS.purpleDark },
+  homeFoot: { textAlign: 'center', color: COLORS.textMid, fontSize: 12.5, fontWeight: '600', marginTop: SPACING.lg },
   // Header
   header: {
     flexDirection: 'row',

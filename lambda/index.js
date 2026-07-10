@@ -31,7 +31,15 @@ async function getSecrets() {
 }
 
 // ─── Cognito ──────────────────────────────────────────────────────────────────
-function cognitoGetUser(accessToken) {
+const crypto        = require('crypto');
+const USER_POOL_ID  = 'us-east-2_cRdQiPSDK';
+const APP_CLIENT_ID = '1pude0u2krj3qbt48ij0igooeb';
+const COGNITO_ISS   = `https://cognito-idp.us-east-2.amazonaws.com/${USER_POOL_ID}`;
+
+// Fast path: Cognito GetUser API. Works for password/SRP/admin-auth tokens, which carry
+// the aws.cognito.signin.user.admin scope. Rejects (so we fall back) for Hosted-UI/Google
+// tokens, which lack that scope ("Access Token does not have required scopes").
+function cognitoGetUserViaApi(accessToken) {
   return new Promise((resolve, reject) => {
     const body = JSON.stringify({ AccessToken: accessToken });
     const req  = https.request({
@@ -46,23 +54,86 @@ function cognitoGetUser(accessToken) {
       let data = '';
       res.on('data', c => data += c);
       res.on('end', () => {
-        const parsed = JSON.parse(data);
-        if (res.statusCode !== 200) {
-          console.error('[cognitoGetUser] FAILED status=' + res.statusCode + ' msg=' + parsed.message + ' token_prefix=' + (accessToken || '').slice(0,20));
-          return reject(new Error(parsed.message || 'Invalid token'));
-        }
-        const sub   = parsed.Username;
+        let parsed = {};
+        try { parsed = JSON.parse(data); } catch (_) {}
+        if (res.statusCode !== 200) return reject(new Error(parsed.message || 'Invalid token'));
         const attrs = parsed.UserAttributes || [];
         const getAttr = (n) => attrs.find(a => a.Name === n)?.Value || '';
-        const email = getAttr('email');
-        console.log('[cognitoGetUser] OK sub=' + sub + ' email=' + email);
-        resolve({ sub, email, givenName: getAttr('given_name'), familyName: getAttr('family_name') });
+        resolve({ sub: parsed.Username, email: getAttr('email'), givenName: getAttr('given_name'), familyName: getAttr('family_name') });
       });
     });
     req.on('error', reject);
     req.write(body);
     req.end();
   });
+}
+
+// Cognito JWKS (public signing keys), cached across invocations.
+let _jwks = null;
+function getJwks() {
+  if (_jwks) return Promise.resolve(_jwks);
+  return new Promise((resolve, reject) => {
+    https.get(`${COGNITO_ISS}/.well-known/jwks.json`, res => {
+      let d = ''; res.on('data', c => d += c);
+      res.on('end', () => {
+        try {
+          const map = {};
+          (JSON.parse(d).keys || []).forEach(k => { map[k.kid] = k; });
+          _jwks = map; resolve(map);
+        } catch (e) { reject(e); }
+      });
+    }).on('error', reject);
+  });
+}
+
+// Verify a Cognito ACCESS token (RS256 signature + standard claims). Returns the claims.
+// This is the security check for the fallback path — a forged/expired token fails here.
+async function verifyCognitoAccessToken(token) {
+  const parts = (token || '').split('.');
+  if (parts.length !== 3) throw new Error('Malformed token');
+  const [h64, p64, s64] = parts;
+  const header  = JSON.parse(Buffer.from(h64, 'base64url').toString('utf8'));
+  const payload = JSON.parse(Buffer.from(p64, 'base64url').toString('utf8'));
+  if (header.alg !== 'RS256') throw new Error('Unexpected token algorithm');
+  const jwk = (await getJwks())[header.kid];
+  if (!jwk) throw new Error('Unknown signing key');
+  const pub = crypto.createPublicKey({ key: jwk, format: 'jwk' });
+  const ok  = crypto.verify('RSA-SHA256', Buffer.from(`${h64}.${p64}`), pub, Buffer.from(s64, 'base64url'));
+  if (!ok) throw new Error('Bad signature');
+  const now = Math.floor(Date.now() / 1000);
+  if (payload.token_use !== 'access')                       throw new Error('Not an access token');
+  if (payload.iss !== COGNITO_ISS)                          throw new Error('Bad issuer');
+  if (payload.exp && payload.exp < now - 5)                throw new Error('Token expired');
+  if (payload.client_id && payload.client_id !== APP_CLIENT_ID) throw new Error('Wrong client');
+  return payload; // includes sub, username
+}
+
+// Look up a user's attributes via the admin API (no user-token scope required).
+async function adminGetUserAttrs(username) {
+  const { AdminGetUserCommand } = require('@aws-sdk/client-cognito-identity-provider');
+  const res = await cognito.send(new AdminGetUserCommand({ UserPoolId: USER_POOL_ID, Username: username }));
+  const attrs = res.UserAttributes || [];
+  const get = (n) => attrs.find(a => a.Name === n)?.Value || '';
+  return { email: get('email'), givenName: get('given_name'), familyName: get('family_name') };
+}
+
+// Resolve the caller from an access token — works for EVERY sign-in method.
+// The identity key is Cognito's Username (what GetUser returns and what the JWT `username`
+// claim holds), so storage keys stay consistent between the fast path and the fallback.
+async function cognitoGetUser(accessToken) {
+  try {
+    return await cognitoGetUserViaApi(accessToken);
+  } catch (apiErr) {
+    // Hosted-UI/Google tokens (or any GetUser failure): verify the JWT ourselves and
+    // admin-lookup attributes. verify* throws on a genuinely invalid/expired token → 401.
+    const claims   = await verifyCognitoAccessToken(accessToken);
+    const identity = claims.username || claims.sub;
+    let attrs = { email: '', givenName: '', familyName: '' };
+    try { attrs = await adminGetUserAttrs(identity); }
+    catch (e) { console.warn('[cognitoGetUser] adminGetUser failed for ' + identity + ': ' + (e && e.message)); }
+    console.log('[cognitoGetUser] OK via JWT fallback identity=' + identity);
+    return { sub: identity, email: attrs.email, givenName: attrs.givenName, familyName: attrs.familyName };
+  }
 }
 
 // ─── Stripe helpers ───────────────────────────────────────────────────────────
@@ -2152,9 +2223,9 @@ exports.handler = async (event) => {
               Body: { Text: { Data: [
                 `Hi ${updatedReq.requesterName || 'there'},`,
                 '',
-                `Great news! ${providerDisplay} has accepted your connection request on Autism Pathways.`,
+                `Great news! ${providerDisplay} has accepted your connection request. Their team will be in touch soon.`,
                 '',
-                'Open the app and go to My Connections to see their response and contact details.',
+                'Open the app and go to My Connections to see their contact details.',
                 '',
                 '— The Autism Pathways Team',
               ].join('\n') } }
@@ -2177,9 +2248,9 @@ exports.handler = async (event) => {
               Body: { Text: { Data: [
                 `Hi ${updatedReq.requesterName || 'there'},`,
                 '',
-                `${providerDisplay} was unable to accept your connection request at this time.${reasonLine}`,
+                `${providerDisplay} has declined your connection request.${reasonLine}`,
                 '',
-                'You can continue browsing the provider directory to find other providers who may be a good fit.',
+                'Please pick a different provider — keep browsing the directory to find a great fit.',
                 '',
                 '— The Autism Pathways Team',
               ].join('\n') } }
@@ -2198,8 +2269,8 @@ exports.handler = async (event) => {
               ? `✅ ${providerDisplay} accepted your request!`
               : `Update from ${providerDisplay}`;
             const pushBody = status === 'accepted'
-              ? 'Open Autism Pathways to see their contact details.'
-              : 'They were unable to accept at this time. Tap to browse other providers.';
+              ? 'Their team will be in touch. Tap to see their contact details.'
+              : 'Please pick a different provider. Tap to keep browsing.';
             await fetch('https://exp.host/--/api/v2/push/send', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Accept-Encoding': 'gzip, deflate' },
@@ -2481,6 +2552,37 @@ exports.handler = async (event) => {
       await dbPut(`push_token:${user.sub}`, { token: pushToken, updatedAt: new Date().toISOString() });
       return respond(200, { success: true });
     } catch(e) { return respond(500, { error: 'Could not save push token.' }); }
+  }
+
+  // ── Safe Space community profile ─────────────────────────────────────────────
+  // GET /api/safespace/profile — returns the caller's community profile (or null)
+  if (path === '/api/safespace/profile' && method === 'GET') {
+    const token = extractBearer(event);
+    if (!token) return respond(401, { error: 'Auth required.' });
+    let user;
+    try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
+    const item = await dbGet(`safespace_profile:${user.sub}`);
+    return respond(200, { profile: dbParse(item) || null });
+  }
+  // POST /api/safespace/profile — create/update the caller's community profile
+  // Body: { username, avatarEmoji, avatarColor }
+  if (path === '/api/safespace/profile' && method === 'POST') {
+    const token = extractBearer(event);
+    if (!token) return respond(401, { error: 'Auth required.' });
+    let user;
+    try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const username = String(body.username || '').trim().slice(0, 30);
+    if (username.length < 2) return respond(400, { error: 'Please choose a name with at least 2 characters.' });
+    const profile = {
+      username,
+      avatarEmoji: String(body.avatarEmoji || '🌸').slice(0, 8),
+      avatarColor: String(body.avatarColor || '#E9E3FF').slice(0, 9),
+      updatedAt: new Date().toISOString(),
+    };
+    try { await dbPut(`safespace_profile:${user.sub}`, profile); return respond(200, { success: true, profile }); }
+    catch(e) { return respond(500, { error: 'Could not save your profile.' }); }
   }
 
   return respond(404, { error: 'Not found.' });
