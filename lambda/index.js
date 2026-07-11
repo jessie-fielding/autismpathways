@@ -459,8 +459,12 @@ async function runPolicyCheck() {
     reviewed: res.status !== 'update_flagged',
   }));
   await dbPut('policy_status', { items, lastRunAt: nowIso });
-  // Email the founder any flagged changes to review + approve.
-  const flagged = items.filter(i => i.status === 'update_flagged' && i.note);
+  // Email the founder only NEWLY flagged changes — items that were not already
+  // flagged on the previous run. Prevents duplicate emails from retries and
+  // avoids re-nagging about the same unresolved flag every week.
+  const flagged = items.filter(i =>
+    i.status === 'update_flagged' && i.note && byId[i.id]?.status !== 'update_flagged'
+  );
   if (flagged.length) {
     try {
       const { SESClient, SendEmailCommand } = require('@aws-sdk/client-ses');
