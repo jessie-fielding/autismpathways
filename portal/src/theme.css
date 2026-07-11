@@ -163,3 +163,24 @@ a { color: var(--purple); text-decoration: none; }
 .empty { text-align: center; padding: 60px 24px; color: var(--text-light); }
 .empty .big { font-size: 44px; margin-bottom: 12px; }
 .empty h3 { color: var(--text); font-size: 18px; font-weight: 800; margin-bottom: 6px; }
+
+/* Billing */
+.beta-banner { background: var(--lavender); border: 1px solid var(--purple-light); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 24px; }
+.beta-banner b { color: var(--purple-dark); }
+.beta-banner p { color: var(--text-mid); font-size: 14px; margin-top: 4px; }
+.tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+@media (max-width: 720px) { .tiers { grid-template-columns: 1fr; } }
+.tier { background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; position: relative; box-shadow: var(--shadow); }
+.tier.popular { border-color: var(--purple); box-shadow: var(--shadow-lg); }
+.tier .flag { position: absolute; top: -11px; left: 50%; transform: translateX(-50%); background: var(--purple); color: var(--white); font-size: 11px; font-weight: 800; letter-spacing: 0.5px; padding: 4px 12px; border-radius: 999px; }
+.tier h3 { font-size: 17px; font-weight: 800; color: var(--text); margin-bottom: 4px; }
+.tier .price { font-size: 32px; font-weight: 800; color: var(--text); margin: 6px 0 2px; }
+.tier .price span { font-size: 15px; font-weight: 600; color: var(--text-light); }
+.tier .limit { font-size: 14px; color: var(--purple-dark); font-weight: 700; margin-bottom: 14px; }
+.tier ul { list-style: none; margin: 0 0 20px; padding: 0; flex: 1; }
+.tier li { font-size: 14px; color: var(--text-mid); padding: 6px 0 6px 24px; position: relative; }
+.tier li::before { content: '✓'; position: absolute; left: 0; color: var(--green); font-weight: 800; }
+.tier .choose { width: 100%; padding: 12px; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; border: 1.5px solid var(--purple); background: var(--white); color: var(--purple); }
+.tier.popular .choose { background: var(--purple); color: var(--white); }
+.tier .choose:disabled { opacity: 0.9; cursor: default; border-color: var(--border); background: var(--lavender-2); color: var(--text-light); }
+.billing-note { font-size: 13px; color: var(--text-light); text-align: center; margin-top: 20px; }

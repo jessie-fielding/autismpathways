@@ -5,6 +5,7 @@ import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Listing from './pages/Listing';
 import Requests from './pages/Requests';
+import Billing from './pages/Billing';
 
 function Protected({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -39,6 +40,14 @@ export default function App() {
           element={
             <Protected>
               <Requests />
+            </Protected>
+          }
+        />
+        <Route
+          path="/billing"
+          element={
+            <Protected>
+              <Billing />
             </Protected>
           }
         />

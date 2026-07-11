@@ -4,7 +4,7 @@ import { useAuth } from '../auth';
 const CARDS = [
   { icon: '🏥', title: 'Your listing', desc: 'Manage your practice profile, specialties, hours, insurances, and more.', tag: 'Manage', live: true, to: '/listing' },
   { icon: '📨', title: 'Connection requests', desc: 'Warm intake leads from families — accept or decline, with their details ready for your team.', tag: 'Open', live: true, to: '/requests' },
-  { icon: '💳', title: 'Membership & billing', desc: 'Choose a plan, start your 3-month free beta, and manage your subscription.', tag: 'Next up', live: false },
+  { icon: '💳', title: 'Membership & billing', desc: 'See your plan options and 3-month free beta.', tag: 'View', live: true, to: '/billing' },
   { icon: '📄', title: 'Shared provider reports', desc: 'Clean summaries families choose to share, straight to you.', tag: 'Coming soon', live: false },
   { icon: '📅', title: 'Appointment prep visibility', desc: 'See the questions and concerns a family is bringing before they walk in.', tag: 'Coming soon', live: false },
   { icon: '📈', title: 'Progress tracking', desc: 'Follow a family’s goals and milestones across visits when they choose to share.', tag: 'Coming soon', live: false },
