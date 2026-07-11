@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
 
 export default function Login() {
@@ -68,7 +68,7 @@ export default function Login() {
         </form>
 
         <p className="muted" style={{ fontSize: 13, textAlign: 'center', marginTop: 18 }}>
-          Use the same email and password as your Autism Pathways account.
+          New here? <Link to="/signup">Create a provider account</Link>
         </p>
       </div>
     </div>

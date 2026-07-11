@@ -539,6 +539,47 @@ exports.handler = async (event) => {
     }
   }
 
+  // ── Auth: Sign up (email + password) — used by the provider web portal ────────
+  if (path === '/api/auth/signup' && method === 'POST') {
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const email = (body.email || '').trim().toLowerCase();
+    const password = body.password || '';
+    const firstName = (body.firstName || '').trim();
+    const lastName = (body.lastName || '').trim();
+    if (!email || !password) return respond(400, { error: 'Email and password are required.' });
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return respond(400, { error: 'Please enter a valid email address.' });
+    if (password.length < 8) return respond(400, { error: 'Password must be at least 8 characters.' });
+    const { AdminCreateUserCommand, AdminSetUserPasswordCommand, ListUsersCommand } = require('@aws-sdk/client-cognito-identity-provider');
+    try {
+      const listRes = await cognito.send(new ListUsersCommand({ UserPoolId: USER_POOL_ID, Filter: `email = "${email}"` }));
+      if ((listRes.Users || []).length > 0) return respond(409, { error: 'An account with this email already exists. Please sign in.' });
+      const userAttrs = [
+        { Name: 'email', Value: email },
+        { Name: 'email_verified', Value: 'true' },
+      ];
+      if (firstName) userAttrs.push({ Name: 'given_name', Value: firstName });
+      if (lastName)  userAttrs.push({ Name: 'family_name', Value: lastName });
+      await cognito.send(new AdminCreateUserCommand({ UserPoolId: USER_POOL_ID, Username: email, UserAttributes: userAttrs, MessageAction: 'SUPPRESS' }));
+      await cognito.send(new AdminSetUserPasswordCommand({ UserPoolId: USER_POOL_ID, Username: email, Password: password, Permanent: true }));
+      const authRes = await cognito.send(new InitiateAuthCommand({
+        ClientId: APP_CLIENT_ID,
+        AuthFlow: 'USER_PASSWORD_AUTH',
+        AuthParameters: { USERNAME: email, PASSWORD: password },
+      }));
+      return respond(201, {
+        token: authRes.AuthenticationResult.AccessToken,
+        idToken: authRes.AuthenticationResult.IdToken,
+        refreshToken: authRes.AuthenticationResult.RefreshToken,
+      });
+    } catch(e) {
+      console.error('signup error:', e?.name, e?.message);
+      if (e.name === 'InvalidPasswordException') return respond(400, { error: 'Please use at least 8 characters with a mix of letters and numbers.' });
+      if (e.name === 'UsernameExistsException') return respond(409, { error: 'An account with this email already exists. Please sign in.' });
+      return respond(500, { error: 'Could not create your account. Please try again.' });
+    }
+  }
+
   // ── Auth: Me ─────────────────────────────────────────────────────────────────
   if (path === '/api/me' && method === 'GET') {
     const token = extractBearer(event);

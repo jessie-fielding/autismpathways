@@ -30,6 +30,22 @@ export async function apiLogin(email: string, password: string): Promise<{ token
   return data;
 }
 
+export async function apiSignup(
+  email: string,
+  password: string,
+  firstName: string,
+  lastName: string,
+): Promise<{ token: string }> {
+  const res = await fetch(`${API_BASE}/api/auth/signup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, firstName, lastName }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not create your account. Please try again.');
+  return data;
+}
+
 export async function apiGet<T = any>(path: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     headers: { Authorization: `Bearer ${getToken() || ''}` },

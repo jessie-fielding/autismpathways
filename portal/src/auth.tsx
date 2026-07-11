@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { apiLogin, getMe, setToken, clearToken, getToken, type Me } from './api';
+import { apiLogin, apiSignup, getMe, setToken, clearToken, getToken, type Me } from './api';
 
 interface AuthContextValue {
   user: Me | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  signup: (email: string, password: string, firstName: string, lastName: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -34,13 +35,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(me);
   };
 
+  const signup = async (email: string, password: string, firstName: string, lastName: string) => {
+    const { token } = await apiSignup(email, password, firstName, lastName);
+    setToken(token);
+    const me = await getMe();
+    setUser(me);
+  };
+
   const logout = () => {
     clearToken();
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, signup, logout }}>
       {children}
     </AuthContext.Provider>
   );
