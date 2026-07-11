@@ -521,7 +521,7 @@ export default function SettingsScreen() {
         </View>
         <View style={styles.privacyNote}>
           <Text style={styles.privacyNoteText}>
-            🛡️ Your data is stored locally on your device. We never sell your personal information. You have the right to access, correct, or delete your data at any time under GDPR, CCPA, and COPPA.
+            🛡️ Your data is private and encrypted — kept on your device with a secure, encrypted backup to your account, and never sold. You have the right to access, correct, or delete your data at any time under GDPR, CCPA, and COPPA.
           </Text>
         </View>
 

@@ -335,7 +335,7 @@ export default function SafeSpaceScreen() {
             This is just for you. Write anything — the hard days, the wins, the things you can't say out loud.
           </Text>
           <View style={styles.privacyBadge}>
-            <Text style={styles.privacyBadgeText}>🔒 Stored only on your device</Text>
+            <Text style={styles.privacyBadgeText}>🔒 Private & encrypted</Text>
           </View>
         </View>
 

@@ -746,7 +746,7 @@ export default function ServicesTrackerScreen() {
                     placeholder="e.g., 456 Oak Ave, Denver CO 80204"
                   />
                   <Text style={s.leaveBoxNote}>
-                    Stored only on your device. Used once to estimate drive time when saving.
+                    Kept private and encrypted. Used only to estimate drive time when saving.
                   </Text>
                 </View>
               )}

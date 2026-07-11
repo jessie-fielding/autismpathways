@@ -390,7 +390,7 @@ export default function PaywallScreen() {
           </View>
           <View style={styles.faqCard}>
             <Text style={styles.faqQ}>Is my data safe?</Text>
-            <Text style={styles.faqA}>All your data is stored locally on your device. We never sell your information.</Text>
+            <Text style={styles.faqA}>Your data is private and encrypted — kept on your device with a secure, encrypted backup to your account. We never sell your information.</Text>
           </View>
           <View style={styles.faqCard}>
             <Text style={styles.faqQ}>Can I use it on multiple devices?</Text>

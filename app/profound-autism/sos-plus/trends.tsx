@@ -251,7 +251,7 @@ export default function SosTrends() {
             your next appointment — it shows the antecedents (where/when) and what’s working.
           </Text>
         </View>
-        <Text style={styles.privacyNote}>🔒 This history stays only on your device.</Text>
+        <Text style={styles.privacyNote}>🔒 This history is private and encrypted.</Text>
         <TouchableOpacity onPress={clearLog} style={styles.clearBtn} activeOpacity={0.7}>
           <Text style={styles.clearBtnText}>Clear SOS history</Text>
         </TouchableOpacity>

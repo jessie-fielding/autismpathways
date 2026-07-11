@@ -93,7 +93,7 @@ export default function Step2Quiz() {
           <Text style={styles.mainTitle}>Tell me about your child</Text>
           <Text style={styles.mainSubtitle}>
             This information will be organized into a summary you can share with your provider.
-            Nothing here is sent anywhere — it stays on your device.
+            This is private and encrypted — we never share it.
           </Text>
         </View>
 
