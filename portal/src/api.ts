@@ -1,6 +1,9 @@
 // Shared API client for the provider portal.
-// Talks to the same Lambda backend the mobile app uses.
-export const API_BASE = 'https://inu3nb5lrfvftfyiwprftqshpy0zcegu.lambda-url.us-east-2.on.aws';
+// In dev, use a relative base so requests go through the Vite proxy (avoids
+// sandboxed-browser network limits). In production builds, hit the Lambda directly.
+export const API_BASE = import.meta.env.DEV
+  ? ''
+  : 'https://inu3nb5lrfvftfyiwprftqshpy0zcegu.lambda-url.us-east-2.on.aws';
 
 const TOKEN_KEY = 'ap_portal_token';
 
