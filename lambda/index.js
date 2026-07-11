@@ -340,6 +340,66 @@ function extractBearer(event) {
   return h.slice(7).trim() || null;
 }
 
+// ─── Anthropic (Provider Translator AI) ─────────────────────────────────────────
+const ANTHROPIC_MODEL = 'claude-haiku-4-5-20251001'; // cheap, fast, supports vision (OCR)
+
+const TRANSLATE_SYSTEM =
+  'You help parents of autistic and disabled children understand medical and clinical language. ' +
+  'Rewrite the text the parent gives you in plain, everyday English that a non-medical parent can understand. ' +
+  'Stay accurate — do not add diagnoses, advice, or facts that are not in the original text. ' +
+  'Define any jargon in parentheses right after the term. Keep a calm, warm, supportive tone. ' +
+  'Use short paragraphs or bullet points. Do not add a disclaimer — the app already shows one.';
+
+const DECODE_SYSTEM =
+  'You help parents of autistic and disabled children understand what a provider likely meant by a ' +
+  'confusing, clinical, or worrying quote from a note, email, or report. Explain, in warm plain English: ' +
+  "(1) what the phrase means, (2) the likely clinical intent or context behind it, and (3) whether it's " +
+  'typically routine documentation language or something worth following up on. Be honest and non-alarmist. ' +
+  'Do not diagnose or give medical advice. Do not add a disclaimer — the app already shows one.';
+
+// Detect image media type from the leading bytes of a base64 string (Anthropic requires it).
+function detectImageMediaType(b64) {
+  if (!b64) return 'image/jpeg';
+  if (b64.startsWith('/9j/'))        return 'image/jpeg';
+  if (b64.startsWith('iVBORw0KGgo')) return 'image/png';
+  if (b64.startsWith('R0lGOD'))      return 'image/gif';
+  if (b64.startsWith('UklGR'))       return 'image/webp';
+  return 'image/jpeg';
+}
+
+// Call the Anthropic Messages API. Rejects with Error('NO_API_KEY') if the key is not configured.
+function callAnthropic({ system, messages, maxTokens = 1024, model = ANTHROPIC_MODEL }) {
+  return new Promise((resolve, reject) => {
+    const apiKey = process.env.ANTHROPIC_API_KEY;
+    if (!apiKey) return reject(new Error('NO_API_KEY'));
+    const payload = JSON.stringify({ model, max_tokens: maxTokens, ...(system ? { system } : {}), messages });
+    const req = https.request({
+      hostname: 'api.anthropic.com',
+      path: '/v1/messages',
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'Content-Length': Buffer.byteLength(payload)
+      }
+    }, res => {
+      let data = '';
+      res.on('data', c => data += c);
+      res.on('end', () => {
+        let parsed = {};
+        try { parsed = JSON.parse(data); } catch (_) {}
+        if (res.statusCode !== 200) return reject(new Error(parsed?.error?.message || `Anthropic ${res.statusCode}`));
+        const text = (parsed.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+        resolve(text);
+      });
+    });
+    req.on('error', reject);
+    req.write(payload);
+    req.end();
+  });
+}
+
 // ─── Lambda handler ───────────────────────────────────────────────────────────
 exports.handler = async (event) => {
   const method = (event.httpMethod || event.requestContext?.http?.method || '').toUpperCase();
@@ -685,7 +745,7 @@ exports.handler = async (event) => {
     try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
     let body;
     try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
-    const { title, body: postBody, anonymous } = body;
+    const { title, body: postBody, anonymous, promptId } = body;
     if (!title || !postBody) return respond(400, { error: 'title and body are required.' });
     if (title.length > 200) return respond(400, { error: 'Title too long (max 200 chars).' });
     if (postBody.length > 5000) return respond(400, { error: 'Post too long (max 5000 chars).' });
@@ -697,6 +757,9 @@ exports.handler = async (event) => {
         id: `post_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
         title: title.trim(),
         body: postBody.trim(),
+        // Optional: ties this post to a weekly community prompt so it shows up
+        // inside that prompt's collapsible thread. null = a general feed post.
+        promptId: promptId ? String(promptId).slice(0, 64) : null,
         authorSub: user.sub,
         authorDisplay: forumDisplayName(user, anonymous),
         anonymous: !!anonymous,
@@ -2564,6 +2627,26 @@ exports.handler = async (event) => {
     } catch(e) { return respond(500, { error: 'Could not save push token.' }); }
   }
 
+  // ── Provider logo upload (presigned PUT to the public assets bucket) ─────────
+  // POST /api/providers/logo-upload-url  Body: { contentType }
+  if (path === '/api/providers/logo-upload-url' && method === 'POST') {
+    const token = extractBearer(event);
+    if (!token) return respond(401, { error: 'Auth required.' });
+    let user;
+    try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const contentType = String(body.contentType || 'image/jpeg');
+    const ext = contentType.includes('png') ? 'png' : 'jpg';
+    const ASSETS_BUCKET = 'ap-public-assets-988261628792-us-east-2';
+    const key = `logos/${user.sub}/logo_${Date.now()}.${ext}`;
+    try {
+      const uploadUrl = await getSignedUrl(s3, new PutObjectCommand({ Bucket: ASSETS_BUCKET, Key: key, ContentType: contentType }), { expiresIn: 300 });
+      const publicUrl = `https://${ASSETS_BUCKET}.s3.us-east-2.amazonaws.com/${key}`;
+      return respond(200, { uploadUrl, publicUrl });
+    } catch(e) { console.error('[logo-upload-url] error:', e?.message); return respond(500, { error: 'Could not create upload URL.' }); }
+  }
+
   // ── Safe Space community profile ─────────────────────────────────────────────
   // GET /api/safespace/profile — returns the caller's community profile (or null)
   if (path === '/api/safespace/profile' && method === 'GET') {
@@ -2622,6 +2705,57 @@ exports.handler = async (event) => {
       const publicUrl = `https://${LOGO_BUCKET}.s3.us-east-2.amazonaws.com/${key}`;
       return respond(200, { uploadUrl, publicUrl });
     } catch(e) { console.error('logo-upload-url error:', e?.message); return respond(500, { error: 'Could not create the upload link.' }); }
+  }
+
+  // ── Provider Translator: analyze text (translate jargon / decode intent) ──────
+  if (path === '/api/provider-translator/analyze' && method === 'POST') {
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const text = (body.text || '').toString().trim();
+    const mode = body.mode === 'decode' ? 'decode' : 'translate';
+    if (!text) return respond(400, { error: 'No text provided.' });
+    if (text.length > 6000) return respond(400, { error: 'That text is too long — please shorten it and try again.' });
+    try {
+      const result = await callAnthropic({
+        system: mode === 'decode' ? DECODE_SYSTEM : TRANSLATE_SYSTEM,
+        messages: [{ role: 'user', content: text }],
+        maxTokens: 1024
+      });
+      if (!result) return respond(502, { error: 'No response — please try again.' });
+      return respond(200, { result });
+    } catch (e) {
+      if (e.message === 'NO_API_KEY') return respond(503, { error: 'The translator is temporarily unavailable.' });
+      console.error('translator analyze error:', e?.message);
+      return respond(502, { error: 'Could not analyze that right now. Please try again.' });
+    }
+  }
+
+  // ── Provider Translator: OCR a document photo into text (Claude vision) ────────
+  if (path === '/api/provider-translator/ocr' && method === 'POST') {
+    let body;
+    try {
+      const raw = event.isBase64Encoded ? Buffer.from(event.body || '', 'base64').toString('utf8') : (event.body || '{}');
+      body = JSON.parse(raw);
+    } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const imageBase64 = (body.imageBase64 || '').toString();
+    if (!imageBase64) return respond(400, { error: 'No image provided.' });
+    try {
+      const text = await callAnthropic({
+        maxTokens: 1500,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: detectImageMediaType(imageBase64), data: imageBase64 } },
+            { type: 'text', text: 'Extract all readable text from this document exactly as written. Return ONLY the extracted text, with no commentary or headings. If there is no readable text, return nothing.' }
+          ]
+        }]
+      });
+      return respond(200, { text: text || '' });
+    } catch (e) {
+      if (e.message === 'NO_API_KEY') return respond(503, { error: 'The translator is temporarily unavailable.' });
+      console.error('translator ocr error:', e?.message);
+      return respond(502, { error: 'Could not read that image. Please try again or paste the text.' });
+    }
   }
 
   return respond(404, { error: 'Not found.' });

@@ -59,9 +59,12 @@ const COMMUNITY_PROMPTS = [
   "Looking back, what's one thing you'd tell yourself after your child's diagnosis?",
   'What is one phrase or piece of advice from this journey that could help other parents?',
 ];
-function currentWeeklyPrompt(): string {
+function currentWeeklyPromptIndex(): number {
   const week = Math.floor(Date.now() / (7 * 24 * 60 * 60 * 1000));
-  return COMMUNITY_PROMPTS[week % COMMUNITY_PROMPTS.length];
+  return week % COMMUNITY_PROMPTS.length;
+}
+function currentWeeklyPrompt(): string {
+  return COMMUNITY_PROMPTS[currentWeeklyPromptIndex()];
 }
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -618,6 +621,20 @@ export default function SafeSpaceScreen() {
     router.push('/safe-space/community' as any);
   };
 
+  // Open this week's prompt as a collapsible thread (same profile gate).
+  const openPrompt = async () => {
+    const promptId = `weekly_${currentWeeklyPromptIndex()}`;
+    const prompt = currentWeeklyPrompt();
+    try {
+      const res = await lambdaFetch(`${API_BASE}/api/safespace/profile`, { method: 'GET' });
+      if (res.ok) {
+        const d = await res.json();
+        if (!d?.profile) { router.push('/safe-space/profile-setup' as any); return; }
+      }
+    } catch {}
+    router.push({ pathname: '/safe-space/prompt-thread', params: { promptId, prompt } } as any);
+  };
+
   // ── Render: Home (two-door landing) ────────────────────────────────────────
   const renderHome = () => (
     <ScrollView
@@ -646,10 +663,10 @@ export default function SafeSpaceScreen() {
         </TouchableOpacity>
       </View>
 
-      <TouchableOpacity style={styles.promptCard} activeOpacity={0.9} onPress={openCommunity}>
-        <Text style={styles.promptEye}>🌱 This week's prompt</Text>
+      <TouchableOpacity style={styles.promptCard} activeOpacity={0.9} onPress={openPrompt}>
+        <Text style={styles.promptEye}>🫶 This week's prompt</Text>
         <Text style={styles.promptQ}>{currentWeeklyPrompt()}</Text>
-        <View style={styles.promptBtn}><Text style={styles.promptBtnText}>Share yours →</Text></View>
+        <View style={styles.promptBtn}><Text style={styles.promptBtnText}>Read & respond →</Text></View>
       </TouchableOpacity>
 
       <View style={styles.feedHead}>

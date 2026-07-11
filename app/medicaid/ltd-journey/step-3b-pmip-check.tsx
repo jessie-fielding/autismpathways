@@ -31,12 +31,11 @@ export default function Step3bPmipCheck() {
 
   const handleNext = () => {
     if (!selected) return;
-    if (selected === 'yes') {
-      router.push('/medicaid/ltd-journey/apply-for-ltd');
-    } else {
-      // Back to step 1 to try again
-      router.push('/medicaid/ltd-journey');
-    }
+    // Either answer continues forward to the application steps. If the
+    // documentation isn't ready yet, gathering it is the first item on the
+    // application checklist — so families are never trapped in a loop back to
+    // the start of the provider journey.
+    router.push('/medicaid/ltd-journey/apply-for-ltd');
   };
 
   return (
@@ -145,7 +144,7 @@ export default function Step3bPmipCheck() {
           onPress={handleNext}
         >
           <Text style={[styles.navButtonText, styles.navButtonTextPrimary]}>
-            {selected === 'yes' ? 'Submit application →' : selected === 'no' ? 'Try again →' : 'Continue →'}
+            {selected === 'yes' ? 'Submit application →' : selected === 'no' ? 'See application steps →' : 'Continue →'}
           </Text>
         </TouchableOpacity>
       </View>

@@ -170,7 +170,7 @@ export default function Escalation() {
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.navButton, styles.navButtonPrimary]}
-          onPress={() => router.push('/medicaid/income-journey/ltd-check')}
+          onPress={() => router.navigate('/medicaid/income-journey/ltd-check')}
         >
           <Text style={[styles.navButtonText, styles.navButtonTextPrimary]}>Back to Start</Text>
         </TouchableOpacity>

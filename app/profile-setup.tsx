@@ -25,6 +25,9 @@ import { addChild, setActiveChildId, loadChildren } from '../services/childManag
 import { scheduleBackup } from '../services/cloudSync';
 import { uploadProviderLogo } from '../services/api';
 import CityCountyAutocomplete from '../components/CityCountyAutocomplete';
+import { getValidToken } from '../services/useAuth';
+
+const LOGO_API_BASE = 'https://inu3nb5lrfvftfyiwprftqshpy0zcegu.lambda-url.us-east-2.on.aws';
 
 const AVATAR_EMOJIS = [
   '🦋', '🌈', '🦄', '🐻',

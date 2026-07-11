@@ -373,8 +373,8 @@ export default function MedicaidPathwayScreen() {
   onPress={() =>
     router.push(
       selectedReason === 'income'
-        ? '/medicaid/income-journey/intro'
-        : '/medicaid/appeal-journey/step-0-situation'
+        ? '/medicaid/select-state'
+        : '/medicaid/appeal-journey'
     )
   }
 >

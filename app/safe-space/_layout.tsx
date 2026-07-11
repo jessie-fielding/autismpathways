@@ -6,6 +6,7 @@ export default function SafeSpaceLayout() {
       <Stack.Screen name="index" />
       <Stack.Screen name="community" />
       <Stack.Screen name="post-detail" />
+      <Stack.Screen name="prompt-thread" />
     </Stack>
   );
 }

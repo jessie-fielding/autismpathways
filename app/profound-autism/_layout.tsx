@@ -4,6 +4,7 @@ export default function ProfoundAutismLayout() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="sos-plus/index" />
+      <Stack.Screen name="sos-plus/trends" />
       <Stack.Screen name="poop-smearing/index" />
       <Stack.Screen name="poop-smearing/quiz" />
       <Stack.Screen name="poop-smearing/results" />

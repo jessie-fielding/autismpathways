@@ -16,11 +16,12 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { COLORS, FONT_SIZES, RADIUS, SHADOWS, SPACING } from '../../../lib/theme';
 import { logEvent, logScreenView } from '../../../lib/analytics';
 import { useEffect } from 'react';
 
-type Behavior =
+export type Behavior =
   | 'physical_aggression'
   | 'sib'
   | 'poop_smearing'
@@ -29,10 +30,23 @@ type Behavior =
   | 'property_destruction'
   | 'other';
 
-type Location = 'home' | 'school' | 'public' | 'car' | 'community';
-type Intensity = 'building' | 'full' | 'unsafe';
+export type Location = 'home' | 'school' | 'public' | 'car' | 'community';
+export type Intensity = 'building' | 'full' | 'unsafe';
 
-const BEHAVIORS: { id: Behavior; emoji: string; label: string }[] = [
+// One logged SOS episode — powers the Trends view so parents can see what
+// happens most, where, and which strategies actually helped their child regulate.
+export type SosEpisode = {
+  id: string;
+  at: string;          // ISO timestamp
+  behavior: Behavior;
+  location: Location;
+  intensity: Intensity;
+  helped: string[];    // strategy step texts the parent marked as helpful
+};
+
+export const SOS_LOG_KEY = 'ap_sos_log';
+
+export const BEHAVIORS: { id: Behavior; emoji: string; label: string }[] = [
   { id: 'physical_aggression', emoji: '👊', label: 'Physical\nAggression' },
   { id: 'sib',                 emoji: '🤕', label: 'Self-Injurious\nBehavior' },
   { id: 'poop_smearing',       emoji: '💩', label: 'Poop\nSmearing' },
@@ -42,7 +56,7 @@ const BEHAVIORS: { id: Behavior; emoji: string; label: string }[] = [
   { id: 'other',               emoji: '❓', label: 'Other\nBehavior' },
 ];
 
-const LOCATIONS: { id: Location; emoji: string; label: string }[] = [
+export const LOCATIONS: { id: Location; emoji: string; label: string }[] = [
   { id: 'home',      emoji: '🏠', label: 'Home' },
   { id: 'school',    emoji: '🏫', label: 'School' },
   { id: 'public',    emoji: '🛒', label: 'Public' },
@@ -50,7 +64,7 @@ const LOCATIONS: { id: Location; emoji: string; label: string }[] = [
   { id: 'community', emoji: '🌳', label: 'Community' },
 ];
 
-const INTENSITIES: { id: Intensity; emoji: string; label: string; sub: string; color: string }[] = [
+export const INTENSITIES: { id: Intensity; emoji: string; label: string; sub: string; color: string }[] = [
   { id: 'building', emoji: '🟡', label: 'Building',              sub: 'Starting to escalate',        color: '#F5A623' },
   { id: 'full',     emoji: '🟠', label: 'Full Episode',          sub: 'In the middle of it',          color: '#E8700D' },
   { id: 'unsafe',   emoji: '🔴', label: 'Escalating to Unsafe',  sub: 'Risk of harm to self or others', color: '#C0392B' },
@@ -159,6 +173,9 @@ export default function SOSPlus() {
   const [intensity, setIntensity] = useState<Intensity | null>(null);
   const [showSafetyModal, setShowSafetyModal] = useState(false);
   const [showStrategies, setShowStrategies] = useState(false);
+  // Episode logging → powers the Trends view.
+  const [episodeId, setEpisodeId] = useState<string | null>(null);
+  const [helped, setHelped] = useState<Set<number>>(new Set());
 
   useEffect(() => {
     logScreenView('sos_plus');
@@ -175,9 +192,47 @@ export default function SOSPlus() {
     }
   }
 
-  function handleGetStrategies() {
-    if (!canSubmit) return;
+  async function handleGetStrategies() {
+    if (!canSubmit || !behavior || !location || !intensity) return;
+    // Log the episode so it shows up in Trends (fire-and-forget; never blocks
+    // a parent who is mid-crisis).
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const episode: SosEpisode = {
+      id,
+      at: new Date().toISOString(),
+      behavior,
+      location,
+      intensity,
+      helped: [],
+    };
+    setEpisodeId(id);
+    setHelped(new Set());
+    try {
+      const raw = await AsyncStorage.getItem(SOS_LOG_KEY);
+      const list: SosEpisode[] = raw ? JSON.parse(raw) : [];
+      list.unshift(episode);
+      await AsyncStorage.setItem(SOS_LOG_KEY, JSON.stringify(list.slice(0, 500)));
+      logEvent('sos_plus_episode_logged');
+    } catch {}
     setShowStrategies(true);
+  }
+
+  // Mark/unmark a strategy step as "this helped" and persist it onto the episode.
+  async function toggleHelped(stepIndex: number, stepText: string) {
+    const next = new Set(helped);
+    if (next.has(stepIndex)) next.delete(stepIndex); else next.add(stepIndex);
+    setHelped(next);
+    if (!episodeId) return;
+    try {
+      const raw = await AsyncStorage.getItem(SOS_LOG_KEY);
+      const list: SosEpisode[] = raw ? JSON.parse(raw) : [];
+      const idx = list.findIndex((e) => e.id === episodeId);
+      if (idx >= 0) {
+        const stepStrategies = behavior ? STRATEGIES[behavior].steps : [];
+        list[idx].helped = [...next].map((i) => stepStrategies[i]).filter(Boolean);
+        await AsyncStorage.setItem(SOS_LOG_KEY, JSON.stringify(list));
+      }
+    } catch {}
   }
 
   const strategies = behavior ? STRATEGIES[behavior] : null;
@@ -222,14 +277,41 @@ export default function SOSPlus() {
               {intensity ? `· ${INTENSITIES.find(i => i.id === intensity)?.label}` : ''}
             </Text>
           </View>
-          {strategies.steps.map((step, i) => (
-            <View key={i} style={styles.stepCard}>
-              <View style={styles.stepNum}>
-                <Text style={styles.stepNumText}>{i + 1}</Text>
+          <View style={styles.helpedHint}>
+            <Text style={styles.helpedHintText}>
+              💡 Tap <Text style={{ fontWeight: '800' }}>“This helped”</Text> on anything that works for your child. We’ll track it in Trends so you can see what actually helps them regulate.
+            </Text>
+          </View>
+          {strategies.steps.map((step, i) => {
+            const isHelped = helped.has(i);
+            return (
+              <View key={i} style={styles.stepCard}>
+                <View style={styles.stepRow}>
+                  <View style={styles.stepNum}>
+                    <Text style={styles.stepNumText}>{i + 1}</Text>
+                  </View>
+                  <Text style={styles.stepText}>{step}</Text>
+                </View>
+                <TouchableOpacity
+                  style={[styles.helpedBtn, isHelped && styles.helpedBtnOn]}
+                  onPress={() => toggleHelped(i, step)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.helpedBtnText, isHelped && styles.helpedBtnTextOn]}>
+                    {isHelped ? '✓ This helped' : '👍 This helped'}
+                  </Text>
+                </TouchableOpacity>
               </View>
-              <Text style={styles.stepText}>{step}</Text>
-            </View>
-          ))}
+            );
+          })}
+          {/* Trends link */}
+          <TouchableOpacity
+            style={styles.trendsLinkBtn}
+            onPress={() => router.push('/profound-autism/sos-plus/trends' as any)}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.trendsLinkText}>📈 See your SOS Trends →</Text>
+          </TouchableOpacity>
           {/* Escalation reminder */}
           <View style={styles.escalationCard}>
             <Text style={styles.escalationTitle}>🆘 If it escalates to unsafe:</Text>
@@ -366,6 +448,14 @@ export default function SOSPlus() {
           activeOpacity={0.85}
         >
           <Text style={styles.submitBtnText}>⚡ Get Strategies Now</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.trendsLinkBtn}
+          onPress={() => router.push('/profound-autism/sos-plus/trends' as any)}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.trendsLinkText}>📈 See your SOS Trends →</Text>
         </TouchableOpacity>
       </ScrollView>
 
@@ -551,16 +641,42 @@ const styles = StyleSheet.create({
   strategiesTitle: { fontSize: FONT_SIZES.lg, fontWeight: '800', color: '#fff' },
   strategiesSub: { fontSize: FONT_SIZES.xs, color: 'rgba(255,255,255,0.8)', marginTop: 4 },
   stepCard: {
-    flexDirection: 'row',
     backgroundColor: COLORS.white,
     borderRadius: RADIUS.md,
     padding: SPACING.md,
     marginBottom: SPACING.sm,
-    gap: SPACING.md,
     borderWidth: 1,
     borderColor: COLORS.border,
     ...SHADOWS.sm,
   },
+  stepRow: { flexDirection: 'row', gap: SPACING.md },
+  helpedHint: {
+    backgroundColor: COLORS.lavender,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
+  },
+  helpedHintText: { fontSize: FONT_SIZES.sm, color: COLORS.purpleDark, lineHeight: 19 },
+  helpedBtn: {
+    alignSelf: 'flex-start',
+    marginTop: SPACING.sm,
+    marginLeft: 40,
+    paddingVertical: 6,
+    paddingHorizontal: SPACING.md,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.bg,
+  },
+  helpedBtnOn: { borderColor: COLORS.mintAccent, backgroundColor: '#EAF7EF' },
+  helpedBtnText: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.textMid },
+  helpedBtnTextOn: { color: '#1F8A54' },
+  trendsLinkBtn: {
+    alignItems: 'center',
+    paddingVertical: SPACING.md,
+    marginBottom: SPACING.sm,
+  },
+  trendsLinkText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.purple },
   stepNum: {
     width: 28,
     height: 28,
