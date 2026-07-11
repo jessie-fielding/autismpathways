@@ -133,3 +133,33 @@ a { color: var(--purple); text-decoration: none; }
 .btn-inline { width: auto; padding: 12px 26px; }
 .logo-row { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; }
 .logo-preview { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: var(--lavender); border: 1px solid var(--border); }
+
+/* Connection requests */
+.tabs { display: flex; gap: 8px; margin: 18px 0 20px; }
+.tab { padding: 8px 16px; border-radius: 999px; border: 1.5px solid var(--border); background: var(--white); color: var(--text-mid); font-size: 14px; font-weight: 600; cursor: pointer; }
+.tab.active { background: var(--purple); border-color: var(--purple); color: var(--white); }
+.tab .count { opacity: 0.7; margin-left: 4px; }
+
+.req { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 14px; box-shadow: var(--shadow); }
+.req.pending { border-left: 4px solid var(--purple); }
+.req.accepted { border-left: 4px solid var(--green); }
+.req.declined { opacity: 0.6; }
+.req-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.req-name { font-size: 17px; font-weight: 800; color: var(--text); }
+.req-date { font-size: 13px; color: var(--text-light); white-space: nowrap; }
+.req-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.pill { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--lavender); color: var(--purple-dark); }
+.pill.green { background: var(--green-bg); color: var(--green); }
+.pill.gray { background: #f0edf7; color: var(--text-mid); }
+.req-msg { font-size: 14px; color: var(--text-mid); line-height: 1.55; background: var(--lavender-2); border-radius: 10px; padding: 12px 14px; margin: 6px 0 14px; }
+.req-actions { display: flex; gap: 10px; }
+.btn-accept, .btn-decline { padding: 11px 20px; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; border: none; width: auto; }
+.btn-accept { background: var(--green); color: var(--white); }
+.btn-decline { background: var(--white); color: var(--text-mid); border: 1.5px solid var(--border); }
+.btn-accept:disabled, .btn-decline:disabled { opacity: 0.5; cursor: default; }
+.req-contact { background: var(--green-bg); border-radius: 10px; padding: 12px 14px; margin-top: 6px; }
+.req-contact .cl { font-size: 12px; font-weight: 800; color: var(--green); letter-spacing: 0.5px; margin-bottom: 6px; }
+.req-contact a { display: block; font-size: 14px; color: var(--text); margin-bottom: 3px; }
+.empty { text-align: center; padding: 60px 24px; color: var(--text-light); }
+.empty .big { font-size: 44px; margin-bottom: 12px; }
+.empty h3 { color: var(--text); font-size: 18px; font-weight: 800; margin-bottom: 6px; }

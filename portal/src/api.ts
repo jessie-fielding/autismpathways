@@ -84,3 +84,39 @@ export async function saveProvider(payload: ProviderProfile): Promise<void> {
     throw new Error(e.error || 'Could not save your listing. Please try again.');
   }
 }
+
+// ── Connection requests (warm intake leads) ───────────────────────────────────
+export interface ConnectionRequest {
+  id: string;
+  requesterName: string;
+  senderEmail?: string | null;    // revealed only after accepting
+  requesterPhone?: string | null; // revealed only after accepting
+  insurance?: string | null;
+  hasMedicaid?: boolean | null;
+  okOutOfPocket?: boolean | null;
+  message?: string;
+  status: 'pending' | 'accepted' | 'declined' | string;
+  createdAt: string;
+}
+
+export async function getReceivedRequests(providerId: string): Promise<ConnectionRequest[]> {
+  const d = await apiGet<ConnectionRequest[]>(`/api/connections/received?providerId=${encodeURIComponent(providerId)}`);
+  return Array.isArray(d) ? d : [];
+}
+
+export async function respondToRequest(
+  requestId: string,
+  providerId: string,
+  status: 'accepted' | 'declined',
+  denialReason?: string,
+): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/connections/respond`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken() || ''}` },
+    body: JSON.stringify({ requestId, providerId, status, denialReason }),
+  });
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    throw new Error(e.error || 'Could not update the request. Please try again.');
+  }
+}
