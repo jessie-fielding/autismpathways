@@ -608,10 +608,7 @@ export default function ProviderDirectoryScreen() {
                 <TouchableOpacity
                   key={`admin-${lp.id}-${idx}`}
                   style={[styles.weavedLiveCard, { borderLeftColor: '#10B981' }]}
-                  onPress={() => {
-                    if (lp.website) Linking.openURL(lp.website);
-                    else if (lp.phone) Linking.openURL(`tel:${lp.phone}`);
-                  }}
+                  onPress={() => router.push({ pathname: '/provider-directory/detail', params: { id: String(lp.id) } })}
                   activeOpacity={0.85}
                 >
                   <View style={[styles.weavedLiveAccent, { backgroundColor: '#10B981' }]} />
@@ -688,10 +685,7 @@ export default function ProviderDirectoryScreen() {
           <TouchableOpacity
             key={`admin-tail-${lp.id}`}
             style={[styles.weavedLiveCard, { borderLeftColor: '#10B981' }]}
-            onPress={() => {
-              if (lp.website) Linking.openURL(lp.website);
-              else if (lp.phone) Linking.openURL(`tel:${lp.phone}`);
-            }}
+            onPress={() => router.push({ pathname: '/provider-directory/detail', params: { id: String(lp.id) } })}
             activeOpacity={0.85}
           >
             <View style={[styles.weavedLiveAccent, { backgroundColor: '#10B981' }]} />
