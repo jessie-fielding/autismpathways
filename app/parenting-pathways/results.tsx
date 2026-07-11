@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -64,7 +64,7 @@ export default function ParentingPathwaysResults() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { isPremium } = useIsPremium();
-  const { childId } = useActiveChild();
+  const { childId, loading: childLoading } = useActiveChild();
   const params = useLocalSearchParams<{
     situation: Situation;
     location: Location;
@@ -78,8 +78,12 @@ export default function ParentingPathwaysResults() {
   const [feedback, setFeedback] = useState<'helped' | 'try_another' | null>(null);
   const [showAll, setShowAll] = useState(false);
 
-  // Log this session on mount, scoped to the active child
+  // Log this session once the active child has resolved — logging before it
+  // loads would save under the wrong (base) key and never show in Trends.
+  const loggedRef = useRef(false);
   useEffect(() => {
+    if (childLoading || loggedRef.current) return;
+    loggedRef.current = true;
     ppAddEntry({
       timestamp: Date.now(),
       situation,
@@ -89,7 +93,7 @@ export default function ParentingPathwaysResults() {
       feedback: null,
       childId: childId ?? undefined,
     }).then(setLogEntry);
-  }, []);
+  }, [childLoading, childId]);
 
   async function handleFeedback(value: 'helped' | 'try_another') {
     setFeedback(value);

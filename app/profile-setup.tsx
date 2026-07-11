@@ -23,7 +23,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { storage } from '../services/storage';
 import { addChild, setActiveChildId, loadChildren } from '../services/childManager';
 import { scheduleBackup } from '../services/cloudSync';
-import { uploadProviderLogo } from '../services/api';
+import { uploadProviderLogo, registerProviderProfile } from '../services/api';
 import CityCountyAutocomplete from '../components/CityCountyAutocomplete';
 import { getValidToken } from '../services/useAuth';
 
@@ -357,6 +357,38 @@ export default function ProfileSetupScreen() {
           verificationStatus: (npiNumber.trim() || orgWebsite.trim() || credentialPhotoUri) ? 'pending' : 'unverified',
           createdAt: new Date().toISOString(),
         });
+
+        // Push the profile straight to the live directory backend so edits (and
+        // the logo) show up immediately — previously this only synced via the
+        // provider dashboard, so profile-setup edits never reached the directory.
+        const nameParts = [providerTitle.trim(), providerFirstName.trim(), providerLastName.trim()].filter(Boolean);
+        const displayName = nameParts.length > 0 ? nameParts.join(' ') : (parentName.trim() || 'Provider');
+        try {
+          await registerProviderProfile({
+            providerName: displayName,
+            practiceName: practiceName.trim() || null,
+            specialty: providerSpecialty || 'General',
+            state: state || null,
+            county: county.trim() || null,
+            phone: providerPhone.trim() || null,
+            website: providerWebsite.trim() || null,
+            logoUrl: providerLogo || null,
+            bio: providerBio.trim() || null,
+            tags: providerTags.trim()
+              ? providerTags.split(',').map((t) => t.trim()).filter(Boolean)
+              : (providerReasons || []),
+            hoursText: providerHours.trim() || null,
+            agesServed: providerAges.trim() || null,
+            languages: providerLanguages.trim() ? providerLanguages.split(',').map((s) => s.trim()).filter(Boolean) : [],
+            insurances: providerInsurances.trim() ? providerInsurances.split(',').map((s) => s.trim()).filter(Boolean) : [],
+            openToConnect: providerVisibility === 'connect',
+            acceptingNew: acceptingNew !== undefined ? !!acceptingNew : true,
+            medicaidAccepted: !!medicaidAccepted,
+            telehealth: !!telehealth,
+            npiNumber: npiNumber.trim() || null,
+          });
+        } catch { /* local save already succeeded; directory sync is best-effort */ }
+
         // Store provider flag and visibility for routing + badge
         await AsyncStorage.setItem('ap_is_provider', 'true');
         await AsyncStorage.setItem('ap_provider_visibility', providerVisibility);

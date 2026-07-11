@@ -188,6 +188,19 @@ function forumDisplayName(user, anonymous) {
   return fn ? `${first} ${fn[0].toUpperCase()}.` : first;
 }
 
+// Prefer the user's Safe Space community username (set in profile-setup) for
+// forum/community posts; fall back to the Cognito "First L." name.
+async function communityDisplayName(user, anonymous) {
+  if (anonymous) return 'Anonymous';
+  try {
+    const prof = dbParse(await dbGet(`safespace_profile:${user.sub}`));
+    if (prof && prof.username && String(prof.username).trim()) {
+      return String(prof.username).trim().slice(0, 40);
+    }
+  } catch (_) {}
+  return forumDisplayName(user, anonymous);
+}
+
 // ─── Premium helpers ──────────────────────────────────────────────────────────
 async function getPremium(sub) {
   const res = await dynamo.send(new GetItemCommand({ TableName: TABLE, Key: { pk: { S: `premium:${sub}` } } }));
@@ -856,7 +869,7 @@ exports.handler = async (event) => {
         // inside that prompt's collapsible thread. null = a general feed post.
         promptId: promptId ? String(promptId).slice(0, 64) : null,
         authorSub: user.sub,
-        authorDisplay: forumDisplayName(user, anonymous),
+        authorDisplay: await communityDisplayName(user, anonymous),
         anonymous: !!anonymous,
         createdAt: new Date().toISOString(),
         commentCount: 0,
@@ -934,7 +947,7 @@ exports.handler = async (event) => {
         parentId: parentId || null,
         body: commentBody.trim(),
         authorSub: user.sub,
-        authorDisplay: forumDisplayName(user, anonymous),
+        authorDisplay: await communityDisplayName(user, anonymous),
         anonymous: !!anonymous,
         createdAt: new Date().toISOString(),
         heartCount: 0

@@ -144,8 +144,15 @@ export default function ParentingPathwaysTrends() {
     // Wait until the child manager has resolved the active child ID
     // before reading from storage — avoids reading the wrong (null) key on first render
     if (childLoading) return;
-    ppGetLog(childId).then((log) => {
-      setTrends(computeTrends(log));
+    // Read the child-scoped log AND the legacy base key (some sessions were
+    // logged before the active child resolved), then merge + dedupe by id.
+    Promise.all([
+      ppGetLog(childId),
+      childId ? ppGetLog(null) : Promise.resolve([]),
+    ]).then(([scoped, base]) => {
+      const seen = new Set(scoped.map((e) => e.id));
+      const merged = [...scoped, ...base.filter((e) => !seen.has(e.id))];
+      setTrends(computeTrends(merged));
       setLoading(false);
     });
   }, [childId, childLoading]);

@@ -66,11 +66,11 @@ export default function PolicyWatch({ topic }: { topic: PolicyTopic }) {
             <Text style={styles.note}>{item.note}</Text>
           ) : item.status === 'reviewing' ? (
             <Text style={styles.body}>
-              We're actively monitoring {item.label.toLowerCase()} for policy changes.
+              We're actively monitoring {item.label} for policy changes.
             </Text>
           ) : (
             <Text style={styles.body}>
-              We monitor {item.label.toLowerCase()} for policy changes — verified current.
+              We monitor {item.label} for policy changes — verified current.
             </Text>
           )}
           <Text style={styles.meta}>Automatically checked · last verified {date}</Text>
