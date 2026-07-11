@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
+import BrandMark from '../components/BrandMark';
 
 export default function Signup() {
   const { signup } = useAuth();
@@ -35,7 +36,7 @@ export default function Signup() {
     <div className="auth-wrap">
       <div className="auth-card">
         <div className="brand">
-          <div className="brand-badge">🧩</div>
+          <BrandMark />
           <h1>Create your provider account</h1>
           <p>Autism Pathways</p>
         </div>

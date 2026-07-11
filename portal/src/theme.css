@@ -38,7 +38,24 @@ a { color: var(--purple); text-decoration: none; }
 .auth-card {
   width: 100%; max-width: 400px; background: var(--white); border-radius: 20px;
   padding: 40px 32px; box-shadow: var(--shadow-lg); border: 1px solid var(--border);
+  animation: ap-fade-up 0.55s ease both;
 }
+
+/* Animated brand mark (logo fade-in + gentle float + twinkling sparkles) */
+@keyframes ap-fade-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes ap-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes ap-twinkle { 0%, 100% { opacity: 0.2; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1); } }
+.brandmark { position: relative; width: 104px; height: 104px; margin: 0 auto 16px; animation: ap-fade-up 0.7s ease both; }
+.brandmark-inner { width: 84px; height: 84px; margin: 10px auto 0; animation: ap-float 4.5s ease-in-out infinite; }
+.brandmark-logo { width: 84px; height: 84px; object-fit: contain; display: block; }
+.brandmark-fallback {
+  width: 84px; height: 84px; border-radius: 22px; background: var(--lavender);
+  display: flex; align-items: center; justify-content: center; font-size: 40px;
+}
+.spark { position: absolute; fill: var(--purple-light); animation: ap-twinkle 2.6s ease-in-out infinite; }
+.spark.s1 { top: 0; right: 12px; animation-delay: 0s; }
+.spark.s2 { top: 22px; left: 2px; animation-delay: 0.9s; }
+.spark.s3 { bottom: 8px; right: 4px; animation-delay: 1.6s; }
 .brand { text-align: center; margin-bottom: 28px; }
 .brand-badge {
   width: 56px; height: 56px; border-radius: 16px; background: var(--lavender);
