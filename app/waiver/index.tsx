@@ -9,6 +9,7 @@ import waiverData from '../../data/waiver-data.json';
 import { PathwayDisclaimer } from '../../components/PathwayDisclaimer';
 import { useLanguage } from '../../lib/LanguageContext';
 import NearMeButton from '../../components/NearMeButton';
+import PolicyWatch from '../../components/PolicyWatch';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { trackWaiverPathwayOpened, logScreenView, useScreenTime } from '../../lib/analytics';
 const ALL_STATES = Object.entries(waiverData as Record<string, { stateName: string }>)
@@ -121,6 +122,7 @@ export default function WaiverStatePickerScreen() {
         keyExtractor={item => item.abbr}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
+        ListHeaderComponent={<PolicyWatch topic="waivers" />}
         renderItem={({ item }) => (
           <TouchableOpacity
             style={[styles.stateRow, item.abbr === savedState && styles.stateRowSaved]}

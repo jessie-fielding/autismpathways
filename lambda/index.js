@@ -368,11 +368,12 @@ function detectImageMediaType(b64) {
 }
 
 // Call the Anthropic Messages API. Rejects with Error('NO_API_KEY') if the key is not configured.
-function callAnthropic({ system, messages, maxTokens = 1024, model = ANTHROPIC_MODEL }) {
+// Pass `tools` (e.g. the web_search server tool) to let Claude check live sources.
+function callAnthropic({ system, messages, maxTokens = 1024, model = ANTHROPIC_MODEL, tools }) {
   return new Promise((resolve, reject) => {
     const apiKey = process.env.ANTHROPIC_API_KEY;
     if (!apiKey) return reject(new Error('NO_API_KEY'));
-    const payload = JSON.stringify({ model, max_tokens: maxTokens, ...(system ? { system } : {}), messages });
+    const payload = JSON.stringify({ model, max_tokens: maxTokens, ...(system ? { system } : {}), ...(tools ? { tools } : {}), messages });
     const req = https.request({
       hostname: 'api.anthropic.com',
       path: '/v1/messages',
@@ -400,8 +401,98 @@ function callAnthropic({ system, messages, maxTokens = 1024, model = ANTHROPIC_M
   });
 }
 
+// ─── Policy Watch ───────────────────────────────────────────────────────────────
+// A lightweight monitor that checks public-benefit policy for the beta states and
+// records a "last verified" status the app can display. It FLAGS possible changes
+// for founder review — it never silently rewrites benefits guidance.
+const POLICY_STATES = ['Texas', 'Colorado', 'Virginia', 'Delaware'];
+const POLICY_TOPICS = [
+  { id: 'medicaid', label: 'Medicaid & disability eligibility', query: 'Medicaid disability-based eligibility, income rules, and application process changes' },
+  { id: 'waivers',  label: 'Medicaid waivers (HCBS)',           query: 'Medicaid HCBS waiver program eligibility, waitlist, and services changes' },
+  { id: 'iep',      label: 'IEP & special education rights',    query: 'IDEA special education / IEP procedural rights changes' },
+];
+
+async function checkOneTopic(topic) {
+  const prompt =
+    `You monitor U.S. public-benefit policy for families of children with disabilities. ` +
+    `Check for any RECENT or PENDING changes (roughly the last 60 days) to ${topic.query} in these states: ${POLICY_STATES.join(', ')}. ` +
+    `Prefer official sources (Medicaid.gov, state HHS/Medicaid sites, ed.gov). ` +
+    `Respond with ONLY strict JSON: {"status":"current"|"update_flagged","note":"one short plain-language sentence for parents, or empty string"}. ` +
+    `Only flag a change if it is real and verifiable. When unsure, use "current" with an empty note.`;
+  // Try with live web search first; fall back to a knowledge-based check if the
+  // web_search tool isn't enabled on the account.
+  let out;
+  try {
+    out = await callAnthropic({
+      messages: [{ role: 'user', content: prompt }],
+      maxTokens: 700,
+      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }],
+    });
+  } catch (e) {
+    out = await callAnthropic({ messages: [{ role: 'user', content: prompt }], maxTokens: 500 });
+  }
+  let status = 'current', note = '';
+  const m = out && out.match(/\{[\s\S]*\}/);
+  if (m) {
+    try { const p = JSON.parse(m[0]); if (p.status) status = p.status; if (p.note) note = String(p.note).slice(0, 240); } catch (_) {}
+  }
+  return { status, note };
+}
+
+async function runPolicyCheck() {
+  const nowIso = new Date().toISOString();
+  const prev = dbParse(await dbGet('policy_status')) || { items: [] };
+  const byId = {}; (prev.items || []).forEach(i => { byId[i.id] = i; });
+  // Check all topics in parallel to stay within the function timeout.
+  const results = await Promise.all(POLICY_TOPICS.map(async (t) => {
+    try { return { t, res: await checkOneTopic(t) }; }
+    catch (e) {
+      console.error('policy check failed:', t.id, e?.message);
+      return { t, res: { status: byId[t.id]?.status || 'current', note: byId[t.id]?.note || '' } };
+    }
+  }));
+  const items = results.map(({ t, res }) => ({
+    id: t.id, label: t.label, states: POLICY_STATES,
+    status: res.status, note: res.note, lastCheckedAt: nowIso,
+    // Flagged notes are AI-generated — the founder must approve them before
+    // families ever see the specific claim. 'current' items need no review.
+    reviewed: res.status !== 'update_flagged',
+  }));
+  await dbPut('policy_status', { items, lastRunAt: nowIso });
+  // Email the founder any flagged changes to review + approve.
+  const flagged = items.filter(i => i.status === 'update_flagged' && i.note);
+  if (flagged.length) {
+    try {
+      const { SESClient, SendEmailCommand } = require('@aws-sdk/client-ses');
+      const ses = new SESClient({ region: 'us-east-1' });
+      await ses.send(new SendEmailCommand({
+        Source: 'contact@autismpathways.app',
+        Destination: { ToAddresses: ['contact@autismpathways.app'] },
+        Message: {
+          Subject: { Data: `🛡️ Policy Watch flagged ${flagged.length} possible update(s) to review` },
+          Body: { Text: { Data: [
+            'Policy Watch flagged possible policy changes. These are NOT shown to families until you approve them.',
+            '',
+            ...flagged.map(f => `• ${f.label}: ${f.note}`),
+            '',
+            'Verify against the official source, then publish with:',
+            'POST /api/admin/policy/note { id, status: "update_flagged", note }  (or clear with status:"current", note:"")',
+          ].join('\n') } },
+        },
+      }));
+    } catch (e) { console.error('policy flag email failed:', e?.message); }
+  }
+  return { items, lastRunAt: nowIso };
+}
+
 // ─── Lambda handler ───────────────────────────────────────────────────────────
 exports.handler = async (event) => {
+  // Scheduled EventBridge run → execute the Policy Watch check and exit.
+  if (event && (event.source === 'aws.events' || event['detail-type'] === 'Scheduled Event' || event.policyCheck === true)) {
+    try { const r = await runPolicyCheck(); console.log('Policy check complete:', r.lastRunAt); return { ok: true, lastRunAt: r.lastRunAt }; }
+    catch (e) { console.error('Scheduled policy check failed:', e?.message); return { ok: false }; }
+  }
+
   const method = (event.httpMethod || event.requestContext?.http?.method || '').toUpperCase();
   const path   = (event.path || event.rawPath || '').replace(/\/+$/, '') || '/';
   console.log('PATH:', path, 'METHOD:', method);
@@ -2756,6 +2847,53 @@ exports.handler = async (event) => {
       console.error('translator ocr error:', e?.message);
       return respond(502, { error: 'Could not read that image. Please try again or paste the text.' });
     }
+  }
+
+  // ── Policy Watch: app reads the current verification status ───────────────────
+  if (path === '/api/policy/status' && method === 'GET') {
+    try {
+      const data = dbParse(await dbGet('policy_status')) || { items: [], lastRunAt: null };
+      // Never expose an unreviewed AI-flagged note to families. Unapproved flags
+      // are shown only as "reviewing"; the specific claim stays hidden until the
+      // founder approves it.
+      const safe = (data.items || []).map(i => ({
+        id: i.id,
+        label: i.label,
+        lastCheckedAt: i.lastCheckedAt,
+        status: (i.status === 'update_flagged' && !i.reviewed) ? 'reviewing' : i.status,
+        note: (i.reviewed && i.note) ? i.note : '',
+      }));
+      return respond(200, { items: safe, lastRunAt: data.lastRunAt });
+    } catch (e) { return respond(200, { items: [], lastRunAt: null }); }
+  }
+
+  // ── Policy Watch: admin runs a check on demand ────────────────────────────────
+  if (path === '/api/admin/policy/check' && method === 'POST') {
+    const admin = await verifyAdmin(event);
+    if (!admin) return respond(403, { error: 'Admin only.' });
+    try { const r = await runPolicyCheck(); return respond(200, r); }
+    catch (e) { console.error('policy check error:', e?.message); return respond(500, { error: 'Check failed.' }); }
+  }
+
+  // ── Policy Watch: admin posts a status/note instantly (no app release) ────────
+  if (path === '/api/admin/policy/note' && method === 'POST') {
+    const admin = await verifyAdmin(event);
+    if (!admin) return respond(403, { error: 'Admin only.' });
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch (e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const { id, status, note } = body;
+    if (!id) return respond(400, { error: 'id required.' });
+    try {
+      const data = dbParse(await dbGet('policy_status')) || { items: [] };
+      const idx = (data.items || []).findIndex(i => i.id === id);
+      if (idx < 0) return respond(404, { error: 'Topic not found.' });
+      if (status) data.items[idx].status = status;
+      if (note !== undefined) data.items[idx].note = String(note).slice(0, 240);
+      data.items[idx].reviewed = true; // founder-set → approved for families to see
+      data.items[idx].lastCheckedAt = new Date().toISOString();
+      await dbPut('policy_status', data);
+      return respond(200, { item: data.items[idx] });
+    } catch (e) { return respond(500, { error: 'Could not update.' }); }
   }
 
   return respond(404, { error: 'Not found.' });

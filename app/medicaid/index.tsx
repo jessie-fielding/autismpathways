@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { COLORS, FONT_SIZES, RADIUS, SPACING } from '../../lib/theme';
 import { PathwayDisclaimer } from '../../components/PathwayDisclaimer';
+import PolicyWatch from '../../components/PolicyWatch';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 const TABS = [
@@ -117,6 +118,7 @@ export default function MedicaidIndex() {
 
         {/* Warm intro box */}
         <View style={styles.content}>
+          <PolicyWatch topic="medicaid" />
           <View style={styles.introBox}>
             <Text style={styles.introIcon}>👋</Text>
             <Text style={styles.introText}>

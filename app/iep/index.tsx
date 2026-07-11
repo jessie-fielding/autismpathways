@@ -23,6 +23,7 @@ import { useIsPremium } from '../../hooks/useIsPremium';
 import { PathwayDisclaimer } from '../../components/PathwayDisclaimer';
 import { useLanguage } from '../../lib/LanguageContext';
 import { trackIEPOpened, logScreenView, useScreenTime } from '../../lib/analytics';
+import PolicyWatch from '../../components/PolicyWatch';
 
 // IEP goal and meeting tracking is unlimited for all users — IEP documentation is a legal right.
 // (caps removed June 2026)
@@ -451,6 +452,7 @@ export default function IEPScreen() {
       </View>
 
       <ScrollView style={s.contentScroll} showsVerticalScrollIndicator={false}>
+        <PolicyWatch topic="iep" />
         {/* ── PREP TAB ── */}
         {activeTab === 'prep' && (
           <View>
