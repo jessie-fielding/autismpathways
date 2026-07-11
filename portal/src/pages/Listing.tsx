@@ -1,0 +1,178 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../auth';
+import { getProviderMe, saveProvider, type ProviderProfile } from '../api';
+
+const EMPTY: ProviderProfile = {
+  providerName: '', practiceName: '', specialty: '', state: '', city: '', county: '',
+  email: '', phone: '', website: '', bio: '', hoursText: '', agesServed: '',
+  languages: [], insurances: [], acceptingNew: true, medicaidAccepted: false,
+  telehealth: false, openToConnect: false, logoUrl: null,
+};
+
+function Field({ label, value, onChange, placeholder, full, type = 'text' }: {
+  label: string; value: string; onChange: (v: string) => void; placeholder?: string; full?: boolean; type?: string;
+}) {
+  return (
+    <div className={`field${full ? ' full' : ''}`} style={{ marginBottom: 0 }}>
+      <label>{label}</label>
+      <input className="input" type={type} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
+function Toggle({ title, sub, checked, onChange }: { title: string; sub: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="toggle-row">
+      <div className="tl"><b>{title}</b><span>{sub}</span></div>
+      <label className="switch">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span className="slider" />
+      </label>
+    </div>
+  );
+}
+
+export default function Listing() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [form, setForm] = useState<ProviderProfile>(EMPTY);
+  const [deviceId, setDeviceId] = useState<string | null>(null);
+  const [langText, setLangText] = useState('');
+  const [insText, setInsText] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null);
+  const [verification, setVerification] = useState('unverified');
+
+  useEffect(() => {
+    getProviderMe()
+      .then((p) => {
+        if (p) {
+          setForm({ ...EMPTY, ...p });
+          setDeviceId(p.deviceId || null);
+          setLangText((p.languages || []).join(', '));
+          setInsText((p.insurances || []).join(', '));
+          setVerification(p.verificationStatus || 'unverified');
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  const set = (k: keyof ProviderProfile) => (v: any) => setForm((f) => ({ ...f, [k]: v }));
+
+  const onSave = async () => {
+    setStatus(null);
+    if (!form.providerName.trim() || !form.specialty.trim()) {
+      setStatus({ kind: 'err', msg: 'Provider name and specialty are required.' });
+      return;
+    }
+    setSaving(true);
+    try {
+      const toList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
+      await saveProvider({
+        ...form,
+        deviceId: deviceId || `web_${user?.sub || ''}`,
+        languages: toList(langText),
+        insurances: toList(insText),
+      });
+      setStatus({ kind: 'ok', msg: 'Saved! Your listing is up to date.' });
+    } catch (e) {
+      setStatus({ kind: 'err', msg: e instanceof Error ? e.message : 'Could not save.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <div className="center muted">Loading your listing…</div>;
+
+  const vLabel = verification === 'verified' ? '✓ Verified' : verification === 'pending_review' ? '⏳ Pending review' : 'Not yet verified';
+  const vClass = verification === 'verified' ? 'verified' : verification === 'pending_review' ? 'pending' : 'unverified';
+
+  return (
+    <div className="shell">
+      <header className="topbar">
+        <div className="topbar-brand"><span className="dot">🧩</span><span>Provider Portal</span></div>
+        <div className="topbar-user"><span>{user?.email}</span></div>
+      </header>
+
+      <div className="container">
+        <div className="page-head">
+          <h2>Your listing</h2>
+          <button className="back-link" onClick={() => navigate('/')}>← Dashboard</button>
+        </div>
+        <p className="page-sub">This is how families find you in the Autism Pathways directory.</p>
+        <span className={`vbadge ${vClass}`}>{vLabel}</span>
+
+        <div className="section">
+          <div className="section-label">Basics</div>
+          <div className="form-grid">
+            <Field label="Provider name *" value={form.providerName} onChange={set('providerName')} placeholder="Dr. Jane Smith" />
+            <Field label="Specialty *" value={form.specialty} onChange={set('specialty')} placeholder="Developmental Pediatrics" />
+            <Field label="Practice name" value={form.practiceName || ''} onChange={set('practiceName')} placeholder="SPS Diagnostics & Treatment" full />
+          </div>
+        </div>
+
+        <div className="section">
+          <div className="section-label">Location</div>
+          <div className="form-grid">
+            <Field label="State" value={form.state || ''} onChange={set('state')} placeholder="TX" />
+            <Field label="City" value={form.city || ''} onChange={set('city')} placeholder="Bartonville" />
+            <Field label="County" value={form.county || ''} onChange={set('county')} placeholder="Denton" full />
+          </div>
+        </div>
+
+        <div className="section">
+          <div className="section-label">Contact</div>
+          <div className="form-grid">
+            <Field label="Phone" value={form.phone || ''} onChange={set('phone')} placeholder="(940) 205-8335" type="tel" />
+            <Field label="Email" value={form.email || ''} onChange={set('email')} placeholder="intake@yourpractice.com" type="email" />
+            <Field label="Website" value={form.website || ''} onChange={set('website')} placeholder="https://…" full />
+          </div>
+        </div>
+
+        <div className="section">
+          <div className="section-label">Practice details</div>
+          <div className="form-grid">
+            <Field label="Ages served" value={form.agesServed || ''} onChange={set('agesServed')} placeholder="18 months – adult" />
+            <Field label="Hours" value={form.hoursText || ''} onChange={set('hoursText')} placeholder="Mon–Sat, 9–5" />
+            <div className="field full" style={{ marginBottom: 0 }}>
+              <label>Languages</label>
+              <input className="input" value={langText} onChange={(e) => setLangText(e.target.value)} placeholder="English, Spanish" />
+              <div className="hint">Separate with commas.</div>
+            </div>
+            <div className="field full" style={{ marginBottom: 0 }}>
+              <label>Insurances accepted</label>
+              <input className="input" value={insText} onChange={(e) => setInsText(e.target.value)} placeholder="Medicaid, Aetna, BCBS" />
+              <div className="hint">Separate with commas.</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="section">
+          <div className="section-label">What you offer</div>
+          <Toggle title="Accepting new patients" sub="Show families you have availability" checked={!!form.acceptingNew} onChange={set('acceptingNew')} />
+          <Toggle title="Medicaid accepted" sub="Families can filter for this" checked={!!form.medicaidAccepted} onChange={set('medicaidAccepted')} />
+          <Toggle title="Telehealth available" sub="You offer virtual visits" checked={!!form.telehealth} onChange={set('telehealth')} />
+          <Toggle title="Open to connection requests" sub="Let families send you warm intake leads (paid feature)" checked={!!form.openToConnect} onChange={set('openToConnect')} />
+        </div>
+
+        <div className="section">
+          <div className="section-label">About</div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label>Short bio</label>
+            <textarea className="input textarea" value={form.bio || ''} onChange={(e) => set('bio')(e.target.value)} placeholder="A warm sentence or two about your practice and approach…" />
+          </div>
+        </div>
+
+        <div className="save-bar">
+          {status && <span className={`status ${status.kind}`}>{status.msg}</span>}
+          <button className="btn btn-inline" onClick={onSave} disabled={saving}>
+            {saving ? 'Saving…' : 'Save listing'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

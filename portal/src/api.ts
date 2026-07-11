@@ -1,0 +1,86 @@
+// Shared API client for the provider portal.
+// Talks to the same Lambda backend the mobile app uses.
+export const API_BASE = 'https://inu3nb5lrfvftfyiwprftqshpy0zcegu.lambda-url.us-east-2.on.aws';
+
+const TOKEN_KEY = 'ap_portal_token';
+
+export const getToken = () => localStorage.getItem(TOKEN_KEY);
+export const setToken = (t: string) => localStorage.setItem(TOKEN_KEY, t);
+export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
+
+export interface Me {
+  sub?: string;
+  email?: string;
+  givenName?: string;
+  familyName?: string;
+  isPremium?: boolean;
+}
+
+export async function apiLogin(email: string, password: string): Promise<{ token: string }> {
+  const res = await fetch(`${API_BASE}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not sign in. Please check your email and password.');
+  return data;
+}
+
+export async function apiGet<T = any>(path: string): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: { Authorization: `Bearer ${getToken() || ''}` },
+  });
+  if (res.status === 401) {
+    clearToken();
+    throw new Error('Your session expired. Please sign in again.');
+  }
+  return res.json();
+}
+
+export async function getMe(): Promise<Me> {
+  return apiGet<Me>('/api/me');
+}
+
+// ── Provider listing ──────────────────────────────────────────────────────────
+export interface ProviderProfile {
+  deviceId?: string | null;
+  userSub?: string;
+  providerName: string;
+  practiceName?: string | null;
+  specialty: string;
+  state?: string | null;
+  city?: string | null;
+  county?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  website?: string | null;
+  bio?: string | null;
+  hoursText?: string | null;
+  agesServed?: string | null;
+  languages?: string[];
+  insurances?: string[];
+  acceptingNew?: boolean;
+  medicaidAccepted?: boolean;
+  telehealth?: boolean;
+  openToConnect?: boolean;
+  logoUrl?: string | null;
+  verificationStatus?: string;
+}
+
+export async function getProviderMe(): Promise<ProviderProfile | null> {
+  const d = await apiGet<{ provider: ProviderProfile | null }>('/api/providers/me');
+  return d.provider;
+}
+
+export async function saveProvider(payload: ProviderProfile): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/providers/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken() || ''}` },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    throw new Error(e.error || 'Could not save your listing. Please try again.');
+  }
+}

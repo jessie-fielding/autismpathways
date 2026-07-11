@@ -2021,6 +2021,19 @@ exports.handler = async (event) => {
   }
 
   // PUT /api/providers/availability  (auth required)
+  // GET /api/providers/me — the signed-in provider's own listing (for the web portal)
+  if (path === '/api/providers/me' && method === 'GET') {
+    const token = extractBearer(event);
+    if (!token) return respond(401, { error: 'Auth required.' });
+    let user;
+    try { user = await cognitoGetUser(token); } catch (e) { return respond(401, { error: 'Invalid token.' }); }
+    try {
+      const data = dbParse(await dbGet('admin_registered_providers')) || { providers: [] };
+      const provider = (data.providers || []).find(p => p.userSub === user.sub) || null;
+      return respond(200, { provider });
+    } catch (e) { return respond(500, { error: 'Could not load your listing.' }); }
+  }
+
   if (path === '/api/providers/availability' && method === 'PUT') {
     const token = extractBearer(event);
     if (!token) return respond(401, { error: 'Auth required.' });
