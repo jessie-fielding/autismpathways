@@ -4,6 +4,7 @@ import { useAuth } from '../auth';
 import {
   getProviderMe, getReceivedRequests, respondToRequest, type ConnectionRequest,
 } from '../api';
+import { track } from '../analytics';
 
 function fmtDate(iso: string): string {
   try {
@@ -52,6 +53,7 @@ export default function Requests() {
     setError('');
     try {
       await respondToRequest(r.id, providerId, status);
+      track('provider_lead_responded', { status });
       // Re-fetch so accepted requests come back with contact info revealed.
       const reqs = await getReceivedRequests(providerId);
       setRequests(reqs);

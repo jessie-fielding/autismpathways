@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { getProviderMe, saveProvider, type ProviderProfile } from '../api';
+import { track } from '../analytics';
 
 const EMPTY: ProviderProfile = {
   providerName: '', practiceName: '', specialty: '', state: '', city: '', county: '',
@@ -76,6 +77,11 @@ export default function Listing() {
         deviceId: deviceId || `web_${user?.sub || ''}`,
         languages: toList(langText),
         insurances: toList(insText),
+      });
+      track('provider_listing_saved', {
+        has_logo: !!form.logoUrl,
+        open_to_connect: !!form.openToConnect,
+        has_bio: !!(form.bio || '').trim(),
       });
       setStatus({ kind: 'ok', msg: 'Saved! Your listing is up to date.' });
     } catch (e) {
