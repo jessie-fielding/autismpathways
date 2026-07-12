@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Redeem Your Free Premium · Autism Pathways</title>
+  <style>
+    :root {
+      --purple: #7c5cbf; --purple-dark: #5b3e9b; --lavender: #ede9ff;
+      --bg: #f7f5fc; --white: #fff; --text: #2d2340; --text-mid: #5c5470;
+      --text-light: #9791a8; --border: #e7e1f5; --green: #2a9d8f; --danger: #c0392b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: linear-gradient(160deg, #f7f5fc 0%, #efe9fb 100%);
+      color: var(--text); min-height: 100vh; display: flex; align-items: center;
+      justify-content: center; padding: 24px; -webkit-font-smoothing: antialiased;
+    }
+    .card {
+      width: 100%; max-width: 420px; background: var(--white); border-radius: 22px;
+      padding: 40px 30px; box-shadow: 0 12px 40px rgba(91,62,155,0.14); border: 1px solid var(--border);
+      text-align: center;
+    }
+    .badge {
+      width: 66px; height: 66px; border-radius: 20px; background: var(--lavender);
+      display: inline-flex; align-items: center; justify-content: center; font-size: 34px; margin-bottom: 16px;
+    }
+    h1 { font-size: 22px; font-weight: 800; margin-bottom: 6px; }
+    .sub { font-size: 15px; color: var(--text-mid); line-height: 1.5; margin-bottom: 26px; }
+    .sub b { color: var(--purple-dark); }
+    label { display: block; text-align: left; font-size: 13px; font-weight: 700; color: var(--text-mid); margin-bottom: 6px; }
+    input {
+      width: 100%; padding: 14px; border: 1.5px solid var(--border); border-radius: 12px;
+      font-size: 16px; color: var(--text); margin-bottom: 16px; transition: border-color .15s;
+    }
+    input:focus { outline: none; border-color: var(--purple); }
+    button {
+      width: 100%; padding: 15px; border: none; border-radius: 12px; background: var(--purple);
+      color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; transition: background .15s;
+    }
+    button:hover { background: var(--purple-dark); }
+    button:disabled { opacity: .55; cursor: default; }
+    .msg { font-size: 14px; border-radius: 12px; padding: 12px 14px; margin-bottom: 18px; text-align: left; line-height: 1.5; }
+    .msg.err { background: #fdecea; color: var(--danger); }
+    .foot { font-size: 12px; color: var(--text-light); margin-top: 18px; line-height: 1.5; }
+    .success .badge { background: #e8f7f2; }
+    .success h1 { color: var(--green); }
+    .hide { display: none; }
+    .steps { text-align: left; background: var(--bg); border-radius: 12px; padding: 16px; margin-top: 10px; }
+    .steps li { font-size: 14px; color: var(--text-mid); margin: 0 0 8px 20px; line-height: 1.5; }
+    .steps li:last-child { margin-bottom: 0; }
+  </style>
+</head>
+<body>
+  <div class="card" id="form-card">
+    <div class="badge">🎁</div>
+    <h1>Redeem your free Premium</h1>
+    <p class="sub"><b>3 months of Autism Pathways Premium</b>, on us. Enter your email and code below — it works on iPhone and Android.</p>
+
+    <div id="error" class="msg err hide"></div>
+
+    <form id="redeem-form">
+      <label for="email">Your email</label>
+      <input id="email" type="email" autocomplete="email" placeholder="you@email.com" required />
+      <label for="code">Code</label>
+      <input id="code" type="text" placeholder="MOMONSPECTRUM" autocapitalize="characters" required />
+      <button id="submit" type="submit">Redeem 3 months free</button>
+    </form>
+
+    <p class="foot">Use the same email you use (or will use) in the Autism Pathways app. No credit card — it simply ends after 3 months.</p>
+  </div>
+
+  <div class="card success hide" id="success-card">
+    <div class="badge">💜</div>
+    <h1>You're all set!</h1>
+    <p class="sub">Your <b>3 months of Premium</b> are ready.</p>
+    <ol class="steps">
+      <li>Open the <b>Autism Pathways</b> app.</li>
+      <li>Make sure you're signed in with <b id="done-email"></b>.</li>
+      <li>Your Premium turns on automatically — enjoy! 🎉</li>
+    </ol>
+    <p class="foot">Don't have the app yet? Download <b>Autism Pathways</b> from the App Store or Google Play, sign up with this email, and your Premium will be waiting.</p>
+  </div>
+
+  <script>
+    var API = 'https://inu3nb5lrfvftfyiwprftqshpy0zcegu.lambda-url.us-east-2.on.aws';
+    var params = new URLSearchParams(location.search);
+    var codeInput = document.getElementById('code');
+    if (params.get('code')) codeInput.value = params.get('code').toUpperCase();
+
+    var form = document.getElementById('redeem-form');
+    var errBox = document.getElementById('error');
+    var btn = document.getElementById('submit');
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      errBox.classList.add('hide');
+      var email = document.getElementById('email').value.trim();
+      var code = codeInput.value.trim();
+      btn.disabled = true; btn.textContent = 'Redeeming…';
+
+      fetch(API + '/api/promo/redeem', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email, code: code })
+      })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        if (res.ok && res.d.success) {
+          document.getElementById('done-email').textContent = email;
+          document.getElementById('form-card').classList.add('hide');
+          document.getElementById('success-card').classList.remove('hide');
+        } else {
+          errBox.textContent = (res.d && res.d.error) || 'Something went wrong. Please try again.';
+          errBox.classList.remove('hide');
+          btn.disabled = false; btn.textContent = 'Redeem 3 months free';
+        }
+      })
+      .catch(function () {
+        errBox.textContent = 'Could not connect. Please check your internet and try again.';
+        errBox.classList.remove('hide');
+        btn.disabled = false; btn.textContent = 'Redeem 3 months free';
+      });
+    });
+  </script>
+</body>
+</html>

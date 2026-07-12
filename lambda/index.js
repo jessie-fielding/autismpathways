@@ -210,7 +210,7 @@ async function getPremiumPending(email) {
   const res = await dynamo.send(new GetItemCommand({ TableName: TABLE, Key: { pk: { S: `premium_pending:${email}` } } }));
   return res.Item || null;
 }
-async function setPremium(sub, email, source, activatedAt) {
+async function setPremium(sub, email, source, activatedAt, expiresAt) {
   await dynamo.send(new PutItemCommand({
     TableName: TABLE,
     Item: {
@@ -218,22 +218,24 @@ async function setPremium(sub, email, source, activatedAt) {
       plan: { S: 'premium' },
       source: { S: source },
       email: { S: email },
-      activatedAt: { S: activatedAt }
+      activatedAt: { S: activatedAt },
+      ...(expiresAt ? { expiresAt: { S: expiresAt } } : {})
     }
   }));
 }
 async function deletePending(email) {
   await dynamo.send(new DeleteItemCommand({ TableName: TABLE, Key: { pk: { S: `premium_pending:${email}` } } }));
 }
-async function setPremiumPending(email, sessionId) {
+async function setPremiumPending(email, sessionId, source, expiresAt) {
   await dynamo.send(new PutItemCommand({
     TableName: TABLE,
     Item: {
       pk: { S: `premium_pending:${email}` },
       plan: { S: 'premium' },
-      source: { S: 'stripe' },
+      source: { S: source || 'stripe' },
       sessionId: { S: String(sessionId) },
-      activatedAt: { S: new Date().toISOString() }
+      activatedAt: { S: new Date().toISOString() },
+      ...(expiresAt ? { expiresAt: { S: expiresAt } } : {})
     }
   }));
 }
@@ -592,15 +594,24 @@ exports.handler = async (event) => {
     try {
       let record = await getPremium(user.sub);
       if (record) {
-        isPremium    = true;
-        premiumSince = record.activatedAt?.S || null;
+        const exp = record.expiresAt?.S;
+        if (exp && new Date(exp).getTime() < Date.now()) {
+          // Expired promo/trial — clear it so the user reverts to free.
+          await dbDelete(`premium:${user.sub}`);
+        } else {
+          isPremium    = true;
+          premiumSince = record.activatedAt?.S || null;
+        }
       } else {
         const pending = await getPremiumPending(user.email);
         if (pending) {
-          await setPremium(user.sub, user.email, pending.source?.S || 'stripe', pending.activatedAt?.S || new Date().toISOString());
+          const exp = pending.expiresAt?.S;
+          if (!exp || new Date(exp).getTime() > Date.now()) {
+            await setPremium(user.sub, user.email, pending.source?.S || 'stripe', pending.activatedAt?.S || new Date().toISOString(), exp);
+            isPremium    = true;
+            premiumSince = pending.activatedAt?.S || null;
+          }
           await deletePending(user.email);
-          isPremium    = true;
-          premiumSince = pending.activatedAt?.S || null;
         }
       }
     } catch(e) { console.error('DB error in /api/me:', e); }
@@ -2965,6 +2976,47 @@ exports.handler = async (event) => {
       await dbPut('policy_status', data);
       return respond(200, { item: data.items[idx] });
     } catch (e) { return respond(500, { error: 'Could not update.' }); }
+  }
+
+  // ── Promo code redemption (parent premium — e.g. YouTube collab) ──────────────
+  // Body: { email, code }. Grants premium (with expiry) to that email; applied
+  // in-app on next /api/me. No app update needed since premium is server-side.
+  if (path === '/api/promo/redeem' && method === 'POST') {
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch (e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const email = (body.email || '').toString().trim().toLowerCase();
+    const code  = (body.code || '').toString().trim().toUpperCase();
+    if (!email || !code) return respond(400, { error: 'Please enter your email and the code.' });
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return respond(400, { error: 'That doesn\'t look like a valid email — please check it.' });
+
+    const PROMOS = {
+      MOMONSPECTRUM: { grantMonths: 3, validUntil: '2026-08-14T23:59:59Z', maxRedemptions: 50000 },
+    };
+    const promo = PROMOS[code];
+    if (!promo) return respond(404, { error: 'That code isn\'t valid. Please double-check it and try again.' });
+    if (Date.now() > new Date(promo.validUntil).getTime()) return respond(410, { error: 'This code has expired.' });
+
+    try {
+      // Per-email dedup marker (small item, no big lists).
+      const markerKey = `promo_redeemed:${code}:${email}`;
+      if (await dbGet(markerKey)) return respond(200, { success: true, alreadyRedeemed: true, months: promo.grantMonths });
+
+      // Loose redemption counter for the cap (minor races are fine for a promo).
+      const counterKey = `promo_counter:${code}`;
+      const counter = dbParse(await dbGet(counterKey)) || { count: 0 };
+      if ((counter.count || 0) >= promo.maxRedemptions) return respond(410, { error: 'This promo has reached its limit.' });
+
+      // Grant premium (expires in grantMonths), applied in-app on next open.
+      const exp = new Date(); exp.setMonth(exp.getMonth() + promo.grantMonths);
+      await setPremiumPending(email, `promo_${code}_${Date.now()}`, `promo:${code}`, exp.toISOString());
+      await dbPut(markerKey, { email, code, redeemedAt: new Date().toISOString() });
+      await dbPut(counterKey, { count: (counter.count || 0) + 1 });
+
+      return respond(200, { success: true, months: promo.grantMonths });
+    } catch (e) {
+      console.error('promo redeem error:', e?.message);
+      return respond(500, { error: 'Something went wrong. Please try again in a moment.' });
+    }
   }
 
   return respond(404, { error: 'Not found.' });
