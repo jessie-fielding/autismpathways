@@ -12,7 +12,7 @@
 import React, { useState, useCallback } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
-  Dimensions, Platform, Switch,
+  Dimensions, Platform, Switch, Linking,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -54,15 +54,6 @@ const FEATURE_CARDS = [
     icon: '📰',
     colors: ['#EEF4FF', '#DDE8FF'] as [string, string],
     route: '/provider-news',
-    lightText: false,
-  },
-  {
-    id: 'encyclopedia',
-    title: 'Advocate Encyclopedia',
-    sub: 'Full resource database',
-    icon: '🏛️',
-    colors: ['#F3F0FF', '#E6E0FF'] as [string, string],
-    route: '/provider-encyclopedia',
     lightText: false,
   },
   {
@@ -219,6 +210,20 @@ export default function ProviderDashboard() {
           />
         </View>
 
+        {/* My Listing — primary action: edit your practice profile */}
+        <TouchableOpacity
+          style={styles.listingBanner}
+          onPress={() => router.push('/profile-setup')}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.listingBannerIcon}>🏥</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.listingBannerTitle}>My Listing</Text>
+            <Text style={styles.listingBannerSub}>Edit your profile, logo, hours, insurances & more</Text>
+          </View>
+          <Text style={styles.listingBannerArrow}>→</Text>
+        </TouchableOpacity>
+
         {/* Roadmap notice — sets expectations that the provider experience is actively growing */}
         <View style={{
           flexDirection: 'row', alignItems: 'flex-start', gap: 12,
@@ -286,6 +291,21 @@ export default function ProviderDashboard() {
               </LinearGradient>
             </TouchableOpacity>
           ))}
+        </View>
+
+        {/* Your Plan — billing lives on the web (Apple takes a cut of in-app payments) */}
+        <View style={styles.planCard}>
+          <Text style={styles.planTitle}>💜 Founding Provider — Free Beta</Text>
+          <Text style={styles.planSub}>
+            You're in your free beta window — full access, no charge. When it's time, you can choose a plan and manage billing on the web.
+          </Text>
+          <TouchableOpacity
+            style={styles.planBtn}
+            onPress={() => Linking.openURL('https://app.autismpathways.app')}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.planBtnText}>Manage plan on the web →</Text>
+          </TouchableOpacity>
         </View>
 
         {/* Recent Connections */}
@@ -424,6 +444,16 @@ const styles = StyleSheet.create({
   claimBannerTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.purple },
   claimBannerSub: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, marginTop: 2 },
   claimBannerArrow: { fontSize: FONT_SIZES.md, color: COLORS.purple, fontWeight: '700' },
+  listingBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.purple, borderRadius: RADIUS.lg, padding: SPACING.md, gap: SPACING.sm, ...SHADOWS.sm },
+  listingBannerIcon: { fontSize: 24 },
+  listingBannerTitle: { fontSize: FONT_SIZES.md, fontWeight: '800', color: '#fff' },
+  listingBannerSub: { fontSize: FONT_SIZES.xs, color: 'rgba(255,255,255,0.85)', marginTop: 2 },
+  listingBannerArrow: { fontSize: FONT_SIZES.lg, color: '#fff', fontWeight: '700' },
+  planCard: { backgroundColor: '#F5F0FF', borderRadius: RADIUS.lg, padding: SPACING.lg, borderWidth: 1, borderColor: COLORS.purple + '30' },
+  planTitle: { fontSize: FONT_SIZES.md, fontWeight: '800', color: COLORS.purple, marginBottom: 4 },
+  planSub: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, lineHeight: 19, marginBottom: SPACING.md },
+  planBtn: { backgroundColor: COLORS.purple, borderRadius: RADIUS.md, paddingVertical: SPACING.md, alignItems: 'center' },
+  planBtnText: { color: '#fff', fontWeight: '700', fontSize: FONT_SIZES.sm },
   // Bottom nav
   bottomNav: { flexDirection: 'row', backgroundColor: COLORS.white, borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: SPACING.sm },
   navTab: { flex: 1, alignItems: 'center', gap: 2 },
