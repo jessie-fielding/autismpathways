@@ -24,6 +24,7 @@ import { storage } from '../services/storage';
 import { addChild, setActiveChildId, loadChildren } from '../services/childManager';
 import { scheduleBackup } from '../services/cloudSync';
 import { uploadProviderLogo, registerProviderProfile } from '../services/api';
+import { logEvent } from '../lib/analytics';
 import CityCountyAutocomplete from '../components/CityCountyAutocomplete';
 import { getValidToken } from '../services/useAuth';
 
@@ -388,6 +389,11 @@ export default function ProfileSetupScreen() {
             npiNumber: npiNumber.trim() || null,
           });
         } catch { /* local save already succeeded; directory sync is best-effort */ }
+        logEvent('provider_listing_saved', {
+          has_logo: !!providerLogo,
+          open_to_connect: providerVisibility === 'connect',
+          has_bio: !!providerBio.trim(),
+        });
 
         // Store provider flag and visibility for routing + badge
         await AsyncStorage.setItem('ap_is_provider', 'true');

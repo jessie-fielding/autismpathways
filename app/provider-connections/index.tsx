@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { COLORS, SPACING, FONT_SIZES, RADIUS, SHADOWS } from '../../lib/theme';
+import { logEvent } from '../../lib/analytics';
 import { getDeviceId } from '../../services/api';
 import {
   getReceivedRequests,
@@ -76,6 +77,7 @@ export default function ProviderConnections() {
   const confirmDecline = async () => {
     if (!denialModalReq) return;
     await respondToRequest(denialModalReq.id, 'declined', providerId ?? undefined, selectedDenialReason ?? undefined);
+    logEvent('provider_connection_responded', { status: 'declined' });
     setDenialModalReq(null);
     await load();
   };
@@ -93,6 +95,7 @@ export default function ProviderConnections() {
           style: 'default',
           onPress: async () => {
             await respondToRequest(req.id, status, providerId ?? undefined);
+            logEvent('provider_connection_responded', { status: 'accepted' });
             await load();
 
             if (status === 'accepted') {

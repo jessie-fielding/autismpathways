@@ -9,7 +9,7 @@
  *   - Recent Connections section with pending request queue
  *   - Bottom nav bar matching app style
  */
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   Dimensions, Platform, Switch, Linking,
@@ -24,6 +24,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { COLORS, SPACING, FONT_SIZES, RADIUS, SHADOWS } from '../../lib/theme';
 import { getReceivedRequests, getPendingCount, ConnectionRequest } from '../../services/connections';
+import { logEvent, logScreenView, setUserProperty } from '../../lib/analytics';
 
 const { width } = Dimensions.get('window');
 const CARD_W = (width - SPACING.lg * 2 - SPACING.md) / 2;
@@ -77,6 +78,14 @@ export default function ProviderDashboard() {
   const [pendingCount, setPendingCount]     = useState(0);
   const [recentRequests, setRecentRequests] = useState<ConnectionRequest[]>([]);
   const [readyToConnect, setReadyToConnect] = useState(true);
+
+  // Provider analytics: tag this user as a provider (segmentable in Mixpanel)
+  // and record that they're actively using the provider app.
+  useEffect(() => {
+    logScreenView('provider_dashboard');
+    logEvent('provider_dashboard_opened');
+    setUserProperty('is_provider', 'true');
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -201,6 +210,7 @@ export default function ProviderDashboard() {
             value={readyToConnect}
             onValueChange={async (val) => {
               setReadyToConnect(val);
+              logEvent('provider_availability_toggled', { ready: val });
               await AsyncStorage.setItem('provider_ready_to_connect', JSON.stringify(val));
               // Sync to shared backend so parents can see live availability
               setProviderAvailability(val).catch(() => {});
@@ -213,7 +223,7 @@ export default function ProviderDashboard() {
         {/* My Listing — primary action: edit your practice profile */}
         <TouchableOpacity
           style={styles.listingBanner}
-          onPress={() => router.push('/profile-setup')}
+          onPress={() => { logEvent('provider_listing_opened'); router.push('/profile-setup'); }}
           activeOpacity={0.85}
         >
           <Text style={styles.listingBannerIcon}>🏥</Text>
@@ -245,7 +255,7 @@ export default function ProviderDashboard() {
         {/* Claim existing profile CTA */}
         <TouchableOpacity
           style={styles.claimBanner}
-          onPress={() => router.push('/claim-profile' as any)}
+          onPress={() => { logEvent('provider_claim_started'); router.push('/claim-profile' as any); }}
           activeOpacity={0.85}
         >
           <Text style={styles.claimBannerIcon}>🔗</Text>
@@ -301,7 +311,7 @@ export default function ProviderDashboard() {
           </Text>
           <TouchableOpacity
             style={styles.planBtn}
-            onPress={() => Linking.openURL('https://app.autismpathways.app')}
+            onPress={() => { logEvent('provider_manage_plan_tapped'); Linking.openURL('https://app.autismpathways.app'); }}
             activeOpacity={0.85}
           >
             <Text style={styles.planBtnText}>Manage plan on the web →</Text>
