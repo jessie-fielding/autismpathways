@@ -311,7 +311,7 @@ export default function ProviderDashboard() {
           </Text>
           <TouchableOpacity
             style={styles.planBtn}
-            onPress={() => { logEvent('provider_manage_plan_tapped'); Linking.openURL('https://app.autismpathways.app'); }}
+            onPress={() => { logEvent('provider_manage_plan_tapped'); Linking.openURL('https://providers.autismpathways.app'); }}
             activeOpacity={0.85}
           >
             <Text style={styles.planBtnText}>Manage plan on the web →</Text>
