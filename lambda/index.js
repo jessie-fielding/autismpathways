@@ -819,11 +819,16 @@ exports.handler = async (event) => {
   //   forum_reports        → { reports: [ReportDoc] }
 
   // GET /api/forum/posts  — public feed (no auth required)
+  // Optional ?appId=<id> filters to that app's community only. Posts written
+  // before this field existed (or by clients that don't send it) are treated
+  // as appId 'ap' for backward compatibility with the original AutismPathways feed.
   if (path === '/api/forum/posts' && method === 'GET') {
     try {
       const item = await dbGet('forum_posts');
       const data = dbParse(item);
-      const posts = Array.isArray(data?.posts) ? data.posts : [];
+      let posts = Array.isArray(data?.posts) ? data.posts : [];
+      const filterAppId = (event.queryStringParameters || {}).appId;
+      if (filterAppId) posts = posts.filter(p => (p.appId || 'ap') === filterAppId);
       return respond(200, { posts });
     } catch(e) {
       console.error('forum/posts GET error:', e);
@@ -832,7 +837,7 @@ exports.handler = async (event) => {
   }
 
   // POST /api/forum/posts  — share a journal entry (auth required)
-  // Body: { title, body, anonymous }
+  // Body: { title, body, anonymous, appId }
   if (path === '/api/forum/posts' && method === 'POST') {
     const token = extractBearer(event);
     if (!token) return respond(401, { error: 'Sign in to share.' });
@@ -840,7 +845,7 @@ exports.handler = async (event) => {
     try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
     let body;
     try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
-    const { title, body: postBody, anonymous, promptId } = body;
+    const { title, body: postBody, anonymous, promptId, appId } = body;
     if (!title || !postBody) return respond(400, { error: 'title and body are required.' });
     if (title.length > 200) return respond(400, { error: 'Title too long (max 200 chars).' });
     if (postBody.length > 5000) return respond(400, { error: 'Post too long (max 5000 chars).' });
@@ -852,6 +857,10 @@ exports.handler = async (event) => {
         id: `post_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
         title: title.trim(),
         body: postBody.trim(),
+        // Which app's community this post belongs to — keeps each umbrella
+        // app's Safe Space / forum feed separate. Defaults to 'ap' so existing
+        // clients that don't send it keep working exactly as before.
+        appId: appId ? String(appId).slice(0, 32) : 'ap',
         // Optional: ties this post to a weekly community prompt so it shows up
         // inside that prompt's collapsible thread. null = a general feed post.
         promptId: promptId ? String(promptId).slice(0, 64) : null,
