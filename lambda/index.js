@@ -2138,18 +2138,20 @@ exports.handler = async (event) => {
 
   // GET /api/providers/available  — public directory
   // Returns two arrays: { openToConnect: [...], adminApproved: [...] }
-  // openToConnect = self-registered providers who opted in (openToConnect: true)
-  // adminApproved = submissions approved by admin — shown in main directory, NOT in Open to Connect section
+  // openToConnect = ALL self-registered providers (being listed is free). Each
+  //   provider's own `openToConnect` field tells the app whether they accept
+  //   connection requests (the paid feature) vs. are listed for browsing only.
+  // adminApproved = submissions approved by admin — shown in main directory.
   if (path === '/api/providers/available' && method === 'GET') {
     try {
       const qs = event.queryStringParameters || {};
       const filterState = qs.state;
       const filterSpecialty = qs.specialty;
 
-      // Self-registered providers who are open to connect
+      // ALL self-registered providers get a free listing (not just those open to connect)
       const regItem = await dbGet('admin_registered_providers');
       const regData = dbParse(regItem) || { providers: [] };
-      let openToConnect = (Array.isArray(regData.providers) ? regData.providers : []).filter(p => p.openToConnect);
+      let openToConnect = (Array.isArray(regData.providers) ? regData.providers : []);
 
       // Admin-approved submissions — in main directory only, NOT in Open to Connect
       const subItem = await dbGet('admin_provider_submissions');
@@ -2202,7 +2204,7 @@ exports.handler = async (event) => {
           bio: p.bio || null,
           tags: p.tags || [],
           lastSeenAt: p.lastSeenAt || null,
-          openToConnect: true,
+          openToConnect: !!p.openToConnect,
           verificationStatus: p.verificationStatus || 'unverified',
           source: 'self_registered',
         }));
