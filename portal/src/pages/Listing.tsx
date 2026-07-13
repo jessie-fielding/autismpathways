@@ -116,7 +116,7 @@ export default function Listing() {
           <div className="form-grid">
             <Field label="Provider name *" value={form.providerName} onChange={set('providerName')} placeholder="Dr. Jane Smith" />
             <Field label="Specialty *" value={form.specialty} onChange={set('specialty')} placeholder="Developmental Pediatrics" />
-            <Field label="Practice name" value={form.practiceName || ''} onChange={set('practiceName')} placeholder="SPS Diagnostics & Treatment" full />
+            <Field label="Practice name" value={form.practiceName || ''} onChange={set('practiceName')} placeholder="Bright Steps Pediatric Therapy" full />
           </div>
         </div>
 
@@ -124,15 +124,15 @@ export default function Listing() {
           <div className="section-label">Location</div>
           <div className="form-grid">
             <Field label="State" value={form.state || ''} onChange={set('state')} placeholder="TX" />
-            <Field label="City" value={form.city || ''} onChange={set('city')} placeholder="Bartonville" />
-            <Field label="County" value={form.county || ''} onChange={set('county')} placeholder="Denton" full />
+            <Field label="City" value={form.city || ''} onChange={set('city')} placeholder="Springfield" />
+            <Field label="County" value={form.county || ''} onChange={set('county')} placeholder="Lincoln" full />
           </div>
         </div>
 
         <div className="section">
           <div className="section-label">Contact</div>
           <div className="form-grid">
-            <Field label="Phone" value={form.phone || ''} onChange={set('phone')} placeholder="(940) 205-8335" type="tel" />
+            <Field label="Phone" value={form.phone || ''} onChange={set('phone')} placeholder="(555) 123-4567" type="tel" />
             <Field label="Email" value={form.email || ''} onChange={set('email')} placeholder="intake@yourpractice.com" type="email" />
             <Field label="Website" value={form.website || ''} onChange={set('website')} placeholder="https://…" full />
           </div>
@@ -141,8 +141,8 @@ export default function Listing() {
         <div className="section">
           <div className="section-label">Practice details</div>
           <div className="form-grid">
-            <Field label="Ages served" value={form.agesServed || ''} onChange={set('agesServed')} placeholder="18 months – adult" />
-            <Field label="Hours" value={form.hoursText || ''} onChange={set('hoursText')} placeholder="Mon–Sat, 9–5" />
+            <Field label="Ages served" value={form.agesServed || ''} onChange={set('agesServed')} placeholder="2–17 years" />
+            <Field label="Hours" value={form.hoursText || ''} onChange={set('hoursText')} placeholder="Mon–Fri, 9am–5pm" />
             <div className="field full" style={{ marginBottom: 0 }}>
               <label>Languages</label>
               <input className="input" value={langText} onChange={(e) => setLangText(e.target.value)} placeholder="English, Spanish" />
