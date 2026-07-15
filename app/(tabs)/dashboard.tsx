@@ -39,6 +39,8 @@ import { trackPathwayOpened, trackPaywallViewed } from '../../lib/analytics';
 import { useActiveChild } from '../../services/childManager';
 import { nextAppointmentDate } from '../../lib/serviceNotifications';
 import HamburgerMenu from '../../components/HamburgerMenu';
+import NotificationPrimer from '../../components/NotificationPrimer';
+import { shouldShowPrimer, markPrimerShown, consumePremiumReoffer, enableNotifications } from '../../lib/notificationPrimer';
 
 // ─── Brand palette (aligned with lib/theme.ts) ────────────────────────────────
 const C = {
@@ -148,6 +150,41 @@ export default function DashboardScreen() {
   const [serviceEvents,    setServiceEvents]    = useState<{ title: string; date: Date; icon: string; color: string }[]>([]);
   const [showPinManager,   setShowPinManager]   = useState(false);
   const [draftPinned,      setDraftPinned]      = useState<string[]>(DEFAULT_PINNED);
+
+  // ── Notification permission primer ───────────────────────────────────────────
+  const [primerVisible, setPrimerVisible] = useState(false);
+  const [primerVariant, setPrimerVariant] = useState<'default' | 'premium'>('default');
+
+  // Decide whether to surface the primer. Premium re-offer (armed at purchase)
+  // takes priority; otherwise the one-time general primer for anyone never asked.
+  // Runs once on mount — new users land here straight from onboarding, existing
+  // users see it on their next open.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        if (await consumePremiumReoffer()) {
+          if (!cancelled) { setPrimerVariant('premium'); setPrimerVisible(true); }
+          return;
+        }
+        if (await shouldShowPrimer()) {
+          if (!cancelled) { setPrimerVariant('default'); setPrimerVisible(true); }
+        }
+      } catch {}
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const onPrimerEnable = useCallback(async () => {
+    setPrimerVisible(false);
+    await markPrimerShown();
+    await enableNotifications();
+  }, []);
+
+  const onPrimerDismiss = useCallback(async () => {
+    setPrimerVisible(false);
+    await markPrimerShown();
+  }, []);
 
   // ── Load all data ────────────────────────────────────────────────────────────
   const loadData = useCallback(async (overrideChildId?: string) => {
@@ -835,6 +872,13 @@ export default function DashboardScreen() {
       </View>
 
       <HamburgerMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
+
+      <NotificationPrimer
+        visible={primerVisible}
+        variant={primerVariant}
+        onEnable={onPrimerEnable}
+        onDismiss={onPrimerDismiss}
+      />
 
       {/* ── MANAGE PINNED TOOLS MODAL ───────────────────────────────────────────────────── */}
       <Modal visible={showPinManager} animationType="slide" transparent>

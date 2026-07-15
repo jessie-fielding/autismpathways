@@ -55,35 +55,105 @@ const DAILY_OBS_MESSAGES = [
 ];
 
 /**
- * Called on every app open (cold start + foreground resume).
- * Records today's date and cancels the daily observation notification
- * for today — so users who already opened the app don't get nudged.
+ * Re-establish the repeating reminders (daily observation, weekly check-in,
+ * annual waiver) from the user's stored settings — WITHOUT cancelling
+ * date-specific appointment/appeal reminders.
+ *
+ * Each reminder is scheduled by a STABLE identifier, so scheduling it again is
+ * an idempotent replace. This is the self-heal for a subtle Expo behaviour:
+ * cancelling a *repeating* notification (which the suppress-on-open logic below
+ * does for "today") cancels the ENTIRE weekly series for that weekday, not just
+ * today's instance — and nothing else re-schedules it except a manual Settings
+ * visit. Running this on every app open restores the series so it never drains
+ * to silence.
  */
-export async function markAppOpenedAndSuppressTodayNotif(): Promise<void> {
+export async function rescheduleRepeatingRemindersFromStorage(): Promise<void> {
   let Notifs: typeof import('expo-notifications') | null = null;
   try { Notifs = require('expo-notifications'); } catch { return; }
   if (!Notifs || Platform.OS === 'web') return;
 
-  const today = new Date().toISOString().split('T')[0]; // 'YYYY-MM-DD'
-  const lastOpen = await AsyncStorage.getItem(KEY_LAST_OPEN_DATE);
+  const { status } = await Notifs.getPermissionsAsync();
+  if (status !== 'granted') return;
 
-  // Always update the last-open date
-  await AsyncStorage.setItem(KEY_LAST_OPEN_DATE, today);
+  // Stored as 'true'/'false' by Settings; default ON to match Settings defaults.
+  const read = async (k: string) => {
+    const v = await AsyncStorage.getItem(k);
+    return v === null ? true : v === 'true';
+  };
+  const [dailyObs, weekly, waiver] = await Promise.all([
+    read('ap_notification_daily_obs'),
+    read('ap_notification_weekly'),
+    read('ap_notification_waiver'),
+  ]);
 
-  // If this is the first open today, cancel today's daily obs notification.
-  // We do NOT reschedule it — the weekly repeating trigger means it will
-  // automatically fire again next week on the same weekday at 7pm.
-  // The next call to scheduleAll() (e.g. when user visits Settings) will
-  // restore it if it was removed.
-  if (lastOpen !== today) {
-    const todayWeekday = new Date().getDay() + 1; // JS getDay(): 0=Sun → +1 = 1…7
-    const identifier = `${NOTIF_IDS.DAILY_OBS}-${todayWeekday}`;
-    try {
-      await Notifs.cancelScheduledNotificationAsync(identifier);
-    } catch {
-      // Silently ignore — notification may not exist yet
+  // Weekly check-in — Sunday 9am
+  if (weekly) {
+    await Notifs.scheduleNotificationAsync({
+      identifier: NOTIF_IDS.WEEKLY,
+      content: { title: '📋 Weekly Check-in', body: "Time to update your autism journey notes. A few minutes now saves hours later.", data: { route: '/observations' } },
+      trigger: { type: Notifs.SchedulableTriggerInputTypes.WEEKLY, weekday: 1, hour: 9, minute: 0 },
+    });
+  } else {
+    await Notifs.cancelScheduledNotificationAsync(NOTIF_IDS.WEEKLY).catch(() => {});
+  }
+
+  // Waiver waitlist — annual
+  if (waiver) {
+    await Notifs.scheduleNotificationAsync({
+      identifier: NOTIF_IDS.WAIVER,
+      content: { title: '🗺️ Waiver Waitlist Reminder', body: "It's been a year — check in on your waiver waitlist status and update your position.", data: { route: '/waiver' } },
+      trigger: { type: Notifs.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 365 * 24 * 60 * 60, repeats: true },
+    });
+  } else {
+    await Notifs.cancelScheduledNotificationAsync(NOTIF_IDS.WAIVER).catch(() => {});
+  }
+
+  // Daily observation — one repeating trigger per weekday at 7pm
+  for (let weekday = 1; weekday <= 7; weekday++) {
+    const id = `${NOTIF_IDS.DAILY_OBS}-${weekday}`;
+    if (dailyObs) {
+      const msg = DAILY_OBS_MESSAGES[weekday - 1];
+      await Notifs.scheduleNotificationAsync({
+        identifier: id,
+        content: { title: msg.title, body: msg.body, data: { route: '/observations/new-entry' }, sound: true },
+        trigger: { type: Notifs.SchedulableTriggerInputTypes.WEEKLY, weekday, hour: 19, minute: 0 },
+      });
+    } else {
+      await Notifs.cancelScheduledNotificationAsync(id).catch(() => {});
     }
   }
+}
+
+/**
+ * Called on every app open (cold start + foreground resume).
+ * First restores the repeating reminders (so they never drain to silence), then
+ * — honoring the "don't nag me if I already opened the app today" behaviour —
+ * cancels today's daily observation reminder.
+ */
+export async function refreshDailyRemindersOnAppOpen(): Promise<void> {
+  let Notifs: typeof import('expo-notifications') | null = null;
+  try { Notifs = require('expo-notifications'); } catch { return; }
+  if (!Notifs || Platform.OS === 'web') return;
+
+  // 1) Self-heal: restore the repeating series first.
+  await rescheduleRepeatingRemindersFromStorage();
+
+  // 2) Record today's date.
+  const today = new Date().toISOString().split('T')[0]; // 'YYYY-MM-DD'
+  await AsyncStorage.setItem(KEY_LAST_OPEN_DATE, today);
+
+  // 3) Suppress today's daily-obs nudge (unconditionally — step 1 just restored it,
+  //    so this must run on every open of the day to keep today suppressed).
+  //    Only suppress if the daily-obs reminder is enabled.
+  const dailyObsEnabled = await AsyncStorage.getItem('ap_notification_daily_obs');
+  if (dailyObsEnabled === 'false') return;
+  const todayWeekday = new Date().getDay() + 1; // JS getDay(): 0=Sun → +1 = 1…7
+  await Notifs.cancelScheduledNotificationAsync(`${NOTIF_IDS.DAILY_OBS}-${todayWeekday}`).catch(() => {});
+}
+
+/** @deprecated Use refreshDailyRemindersOnAppOpen — kept for any external callers. */
+export async function markAppOpenedAndSuppressTodayNotif(): Promise<void> {
+  return refreshDailyRemindersOnAppOpen();
 }
 
 // ── Notification identifiers (must be stable so we can cancel by id) ──────────
@@ -192,78 +262,22 @@ export function useNotifications() {
     const hasPermission = await requestPermission();
     if (!hasPermission) return;
 
-    // Cancel all first, then reschedule enabled ones
-    await cancelAll();
+    // Persist all preferences first (other screens read these).
+    await AsyncStorage.multiSet([
+      ['ap_notification_appeal', String(settings.ap_notification_appeal)],
+      ['ap_notification_appointment', String(settings.ap_notification_appointment)],
+      ['ap_notification_weekly', String(settings.ap_notification_weekly)],
+      ['ap_notification_waiver', String(settings.ap_notification_waiver)],
+      ['ap_notification_daily_obs', String(settings.ap_notification_daily_obs)],
+    ]);
 
-    if (settings.ap_notification_weekly) {
-      // Every Sunday at 9am
-      await Notifications.scheduleNotificationAsync({
-        identifier: NOTIF_IDS.WEEKLY,
-        content: {
-          title: '📋 Weekly Check-in',
-          body: "Time to update your autism journey notes. A few minutes now saves hours later.",
-          data: { route: '/observations' },
-        },
-        trigger: {
-          weekday: 1, // Sunday = 1 in Expo (1=Sunday, 2=Monday, …)
-          hour: 9,
-          minute: 0,
-          repeats: true,
-        },
-      });
-    }
-
-    if (settings.ap_notification_waiver) {
-      // Once a year (365 days from now, repeating)
-      await Notifications.scheduleNotificationAsync({
-        identifier: NOTIF_IDS.WAIVER,
-        content: {
-          title: '🗺️ Waiver Waitlist Reminder',
-          body: "It's been a year — check in on your waiver waitlist status and update your position.",
-          data: { route: '/waiver' },
-        },
-        trigger: {
-          seconds: 365 * 24 * 60 * 60,
-          repeats: true,
-        },
-      });
-    }
-
-    if (settings.ap_notification_daily_obs) {
-      // Schedule 7 daily notifications (one per day of week) at 7pm, each with a different message
-      // Expo local notifications can't truly rotate, so we schedule repeating weekly triggers
-      // for each day of the week with a different message — effectively rotating every day
-      for (let weekday = 1; weekday <= 7; weekday++) {
-        const msg = DAILY_OBS_MESSAGES[weekday - 1];
-        await Notifications.scheduleNotificationAsync({
-          identifier: `${NOTIF_IDS.DAILY_OBS}-${weekday}`,
-          content: {
-            title: msg.title,
-            body: msg.body,
-            data: { route: '/observations/new-entry' },
-            sound: true,
-          },
-          trigger: {
-            weekday,   // 1=Sunday, 2=Monday, …, 7=Saturday
-            hour: 19,  // 7pm local time
-            minute: 0,
-            repeats: true,
-          },
-        });
-      }
-    } else {
-      // Cancel all daily obs notifications if toggled off
-      for (let weekday = 1; weekday <= 7; weekday++) {
-        await Notifications.cancelScheduledNotificationAsync(`${NOTIF_IDS.DAILY_OBS}-${weekday}`);
-      }
-    }
-
-    // Appeal and appointment notifications are event-driven (set when user saves a date).
-    // The toggles just control whether to send them when a date is saved.
-    // Store the preference so other screens can read it.
-    await AsyncStorage.setItem('ap_notification_appeal', String(settings.ap_notification_appeal));
-    await AsyncStorage.setItem('ap_notification_appointment', String(settings.ap_notification_appointment));
-    await AsyncStorage.setItem('ap_notification_daily_obs', String(settings.ap_notification_daily_obs));
+    // Re-establish the repeating reminders by stable identifier (idempotent replace).
+    // We deliberately do NOT cancelAll() here — that would also wipe the DATE-BASED
+    // appeal-deadline reminders (app/appeal-tracker) and service/appointment reminders
+    // (app/services-tracker + lib/serviceNotifications), which are set on their own
+    // screens and would never be restored by this function. Appeal/appointment
+    // toggles are event-driven — the screens honor the stored preference at save time.
+    await rescheduleRepeatingRemindersFromStorage();
   };
 
   /**
@@ -290,7 +304,7 @@ export function useNotifications() {
         body,
         data: { route: '/diagnosis' },
       },
-      trigger: { date: reminderDate },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: reminderDate },
     });
   };
 
@@ -318,7 +332,7 @@ export function useNotifications() {
         body: `Your hearing for "${appealName}" is coming up. Make sure your documents are ready.`,
         data: { route: '/medicaid' },
       },
-      trigger: { date: reminderDate },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: reminderDate },
     });
   };
 

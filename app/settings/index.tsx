@@ -4,6 +4,7 @@ import {
   Switch, Alert, Linking, ActivityIndicator,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { deleteCloudBackup } from '../../services/cloudSync';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
@@ -13,7 +14,7 @@ import { useNotifications, NotifSettings } from '../../hooks/useNotifications';
 import { useAuth } from '../../services/useAuth';
 import { isImpersonatingUser, setImpersonatingUser } from '../../services/impersonation';
 import { clearCredentials } from '../../services/secureCredentials';
-import { loadChildren, getActiveChildId, type ChildProfile } from '../../services/childManager';
+import { loadChildren, saveChildren, getActiveChildId, type ChildProfile } from '../../services/childManager';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {trackPaywallViewed, trackSettingsOpened, logScreenView, useScreenTime} from '../../lib/analytics';
@@ -71,6 +72,7 @@ export default function SettingsScreen() {
   const { language, setLanguage, t } = useLanguage();
   const { scheduleAll } = useNotifications();
   const { signOut, signOutAndForget, deleteAccount, userEmail } = useAuth();
+  // Cloud backup must be deleted explicitly — clearing local data does not remove it.
 
   const [profile, setProfile] = useState<{ childName?: string; state?: string; email?: string; relationship?: string; specialty?: string; county?: string } | null>(null);
   const [activeChild, setActiveChild] = useState<ChildProfile | null>(null);
@@ -135,7 +137,7 @@ export default function SettingsScreen() {
   const handleDeleteData = () => {
     Alert.alert(
       'Delete All My Data',
-      'This will permanently remove all your saved information from this device — observations, IEP notes, pathway progress, and profile data.\n\nThis cannot be undone.',
+      'This will permanently remove all your saved information — observations, IEP notes, pathway progress, and profile data — from this device AND from our servers, including your cloud backup.\n\nThis cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -150,6 +152,17 @@ export default function SettingsScreen() {
   const confirmDelete = async () => {
     setDeleting(true);
     try {
+      // Delete the cloud backup FIRST. It requires a valid token, and the
+      // deleteAccount() call below destroys the Cognito account — and with it our
+      // ability to authenticate. Done in the other order, the delete 401s and the
+      // family's backup silently survives the "delete everything" they just asked for.
+      try {
+        const syncId = await AsyncStorage.getItem('authUserEmail');
+        if (syncId) await deleteCloudBackup(syncId);
+      } catch {
+        // Non-fatal here; the account-deletion result below drives what we tell them.
+      }
+
       // Delete the Cognito account (satisfies Apple Guideline 5.1.1)
       const result = await deleteAccount();
       if (!result.success && result.error) {
@@ -178,7 +191,7 @@ export default function SettingsScreen() {
   const handleAnonymizeData = () => {
     Alert.alert(
       'Anonymize My Data',
-      "This replaces your child's name and any identifying info with anonymous placeholders. Your pathway progress and notes are kept but can no longer be linked to you.\n\nThis is useful if you want to stop using the app but keep your data private.",
+      "This replaces your child's name and date of birth with placeholders — on this device and in your cloud backup. Your pathway progress and notes are kept.\n\nYour account still exists, so this data is still yours. If you want it removed entirely, use Delete All My Data instead.",
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -192,10 +205,33 @@ export default function SettingsScreen() {
 
   const confirmAnonymize = async () => {
     try {
-      // Replace identifying fields with anonymous placeholders
+      // The real child names live in `ap_children` (childManager), NOT in the
+      // legacy `ap_profile` key. Anonymizing only the legacy key left the actual
+      // name — and the DOB — sitting untouched on the device and in the backup.
+      // Going through saveChildren() also pushes the anonymized version to the
+      // cloud, so the backup stops holding the real name too.
+      const kids = await loadChildren();
+      if (kids.length > 0) {
+        const anonKids: ChildProfile[] = kids.map((c, i) => ({
+          ...c,
+          name: kids.length > 1 ? `Child ${i + 1}` : 'Anonymous Child',
+          dob: undefined,     // date of birth is an identifier
+          avatar: undefined,  // may be the child's initials
+          // Kept deliberately: id (keeps notes/progress attached), diagnosis,
+          // concerns, state/county (pathways are state-specific and break without them).
+        }));
+        await saveChildren(anonKids); // also triggers the cloud re-backup
+        setActiveChild(anonKids.find((c) => c.id === activeChild?.id) ?? anonKids[0]);
+      }
+
+      // Legacy profile: merge, don't clobber. The old version replaced the whole
+      // object, destroying county/relationship and setting state to 'Unknown',
+      // which quietly broke the Medicaid pathway.
+      const raw = (await AsyncStorage.getItem('ap_profile')) || (await AsyncStorage.getItem('profile'));
+      const existing = raw ? JSON.parse(raw) : {};
       const anonProfile = {
+        ...existing,
         childName: 'Anonymous Child',
-        state: 'Unknown',
         email: 'anonymized@autismpathways.app',
         anonymized: true,
         anonymizedAt: new Date().toISOString(),
@@ -203,7 +239,11 @@ export default function SettingsScreen() {
       await AsyncStorage.setItem('ap_profile', JSON.stringify(anonProfile));
       await AsyncStorage.setItem('profile', JSON.stringify(anonProfile));
       setProfile(anonProfile);
-      Alert.alert('Done', 'Your identifying information has been anonymized. Your notes and progress are still saved.');
+
+      Alert.alert(
+        'Done',
+        "Your child's name and date of birth have been replaced with placeholders — on this device and in your cloud backup. Your notes and progress are still saved."
+      );
     } catch (e) {
       Alert.alert('Error', 'Something went wrong. Please try again.');
     }

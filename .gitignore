@@ -44,9 +44,9 @@ app-example
 
 # Large binary assets — excluded to speed up indexing and cloning
 # Native build output / archives (never commit)
-Archive/
-Distribute/
-Product/
+Archive
+Distribute
+Product
 
 # Videos and images are bundled at build time or hosted externally
 assets/videos/
@@ -56,3 +56,8 @@ assets/images/*.png
 assets/images/*.jpg
 assets/images/*.jpeg
 assets/images/*.webp
+
+# Local working folders (not app code)
+Archive
+Distribute
+Product

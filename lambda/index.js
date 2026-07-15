@@ -59,7 +59,7 @@ function cognitoGetUserViaApi(accessToken) {
         if (res.statusCode !== 200) return reject(new Error(parsed.message || 'Invalid token'));
         const attrs = parsed.UserAttributes || [];
         const getAttr = (n) => attrs.find(a => a.Name === n)?.Value || '';
-        resolve({ sub: parsed.Username, email: getAttr('email'), givenName: getAttr('given_name'), familyName: getAttr('family_name') });
+        resolve({ sub: parsed.Username, email: getAttr('email'), phoneNumber: getAttr('phone_number'), givenName: getAttr('given_name'), familyName: getAttr('family_name') });
       });
     });
     req.on('error', reject);
@@ -169,6 +169,36 @@ async function dbPut(key, data) {
     Item: { pk: { S: key }, data: { S: JSON.stringify(data) } }
   }));
 }
+// ── Sync ownership guard ──────────────────────────────────────────────────────
+// The sync endpoints are keyed by a client-supplied id (`sync:<email>` or
+// `sync:phone_<digits>`) for historical reasons — existing backups use that
+// format, so we must NOT re-key off the Cognito sub or every stored backup
+// orphans. Instead: require a bearer token, and prove the supplied id actually
+// belongs to that authenticated user. Same guarantee, no orphaning.
+// Returns { user } on success, or { error, status } to return to the caller.
+async function authorizeSyncOwner(event, claimedId) {
+  const token = extractBearer(event);
+  if (!token) return { error: 'Sign in required.', status: 401 };
+  let user;
+  try { user = await cognitoGetUser(token); }
+  catch (e) { return { error: 'Invalid token.', status: 401 }; }
+  if (!claimedId) return { error: 'cognitoUserId is required.', status: 400 };
+
+  const claim = String(claimedId).trim().toLowerCase();
+  const owned = new Set();
+  if (user.sub) owned.add(String(user.sub).trim().toLowerCase());
+  if (user.email) owned.add(String(user.email).trim().toLowerCase());
+  if (user.phoneNumber) {
+    const digits = String(user.phoneNumber).replace(/\D/g, '');
+    if (digits) owned.add(`phone_${digits}`);
+  }
+  if (!owned.has(claim)) {
+    console.warn('[sync] ownership mismatch — refused');
+    return { error: 'You can only access your own backup.', status: 403 };
+  }
+  return { user };
+}
+
 async function dbDelete(key) {
   await dynamo.send(new DeleteItemCommand({ TableName: TABLE, Key: { pk: { S: key } } }));
 }
@@ -384,6 +414,24 @@ function detectImageMediaType(b64) {
 
 // Call the Anthropic Messages API. Rejects with Error('NO_API_KEY') if the key is not configured.
 // Pass `tools` (e.g. the web_search server tool) to let Claude check live sources.
+// ── Strip structured identifiers before family text leaves for the AI API ─────
+// Data minimization / defense-in-depth. Catches STRUCTURED identifiers only —
+// it cannot reliably remove names, and it cannot touch the OCR image path
+// (reading the document is the whole point there). Dates are deliberately kept:
+// "denied on 3/4/2026" is clinically meaningful and a DOB is indistinguishable
+// from an appointment date by regex. The in-app consent prompt is what tells
+// parents they may remove their child's name first.
+function deidentify(text) {
+  if (!text) return text;
+  return String(text)
+    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[email removed]')
+    .replace(/(?:\+?1[-. ]?)?\(?\b\d{3}\)?[-. ]?\d{3}[-. ]?\d{4}\b/g, '[phone removed]')
+    .replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[ssn removed]')
+    .replace(/\b(?:MRN|Medical Record(?:\s*Number)?|Member(?:\s*ID)?|Policy|Case)\s*#?:?\s*[A-Z0-9-]{4,}/gi, '[record number removed]')
+    .replace(/\b\d{7,}\b/g, '[number removed]')
+    .replace(/\bhttps?:\/\/\S+/gi, '[link removed]');
+}
+
 function callAnthropic({ system, messages, maxTokens = 1024, model = ANTHROPIC_MODEL, tools }) {
   return new Promise((resolve, reject) => {
     const apiKey = process.env.ANTHROPIC_API_KEY;
@@ -1006,16 +1054,33 @@ exports.handler = async (event) => {
       };
       comments.push(newComment);
       await dbPut(`forum_comments:${postId}`, { comments });
-      // Update comment count on the post
+      // Update comment count on the post + capture the post for reply notification
+      let post = null;
       const postsItem = await dbGet('forum_posts');
       const postsData = dbParse(postsItem);
       if (Array.isArray(postsData?.posts)) {
         const idx = postsData.posts.findIndex(p => p.id === postId);
         if (idx >= 0) {
+          post = postsData.posts[idx];
           postsData.posts[idx].commentCount = comments.length;
           await dbPut('forum_posts', { posts: postsData.posts });
         }
       }
+      // "Someone replied to you" push — to the parent comment's author when this is
+      // a reply, otherwise to the post's author. Never notify yourself.
+      try {
+        const parentComment = parentId ? comments.find(c => c.id === parentId) : null;
+        const recipientSub = parentId ? parentComment?.authorSub : post?.authorSub;
+        if (recipientSub && recipientSub !== user.sub) {
+          const who = newComment.anonymous ? 'Someone' : newComment.authorDisplay;
+          await sendPushToSub(
+            recipientSub,
+            '💬 New reply in Safe Space',
+            `${who} replied to your ${parentId ? 'comment' : 'post'}. Tap to read it.`,
+            { route: '/safe-space/community', postId }
+          );
+        }
+      } catch(notifyErr) { console.error('[Push] reply notify failed:', notifyErr?.message); }
       return respond(201, { comment: newComment });
     } catch(e) {
       console.error('forum/comments POST error:', e);
@@ -1847,6 +1912,12 @@ exports.handler = async (event) => {
   // ── Cloud Sync (backup / restore) ─────────────────────────────────────────────
   // POST /api/sync/backup  — upserts a full AsyncStorage snapshot keyed by cognitoUserId
   if (path === '/api/sync/backup' && method === 'POST') {
+    // AUTH: a caller may only write their OWN backup. The identity in the body is
+    // never trusted on its own — it must be provably owned by the bearer token.
+    const authed = await authorizeSyncOwner(event, (() => {
+      try { return JSON.parse(event.body || '{}').cognitoUserId; } catch(e) { return null; }
+    })());
+    if (authed.error) return respond(authed.status, { error: authed.error });
     let body;
     try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
     const { cognitoUserId, data } = body;
@@ -1868,12 +1939,32 @@ exports.handler = async (event) => {
     const qs = event.queryStringParameters || {};
     const cognitoUserId = qs.cognitoUserId;
     if (!cognitoUserId) return respond(400, { error: 'cognitoUserId is required.' });
+    // AUTH: a caller may only read their OWN backup.
+    const authed = await authorizeSyncOwner(event, cognitoUserId);
+    if (authed.error) return respond(authed.status, { error: authed.error });
     try {
       const item = await dbGet(`sync:${cognitoUserId}`);
       const stored = dbParse(item);
       if (!stored || !stored.data) return respond(200, { data: null });
       return respond(200, { data: stored.data, backedUpAt: stored.backedUpAt || null });
     } catch(e) { return respond(500, { error: 'Restore failed.' }); }
+  }
+
+  // DELETE /api/sync/backup?cognitoUserId=xxx — erase this user's cloud backup.
+  // Exists so "Delete All My Data" and account deletion can actually delete it.
+  if (path === '/api/sync/backup' && method === 'DELETE') {
+    const qs = event.queryStringParameters || {};
+    const cognitoUserId = qs.cognitoUserId;
+    if (!cognitoUserId) return respond(400, { error: 'cognitoUserId is required.' });
+    const authed = await authorizeSyncOwner(event, cognitoUserId);
+    if (authed.error) return respond(authed.status, { error: authed.error });
+    try {
+      await dbDelete(`sync:${cognitoUserId}`);
+      return respond(200, { success: true, deleted: true });
+    } catch(e) {
+      console.error('sync delete error:', e?.message);
+      return respond(500, { error: 'Delete failed.' });
+    }
   }
 
   // ── Google Places Proxy ──────────────────────────────────────────────────
@@ -2893,7 +2984,7 @@ exports.handler = async (event) => {
     try {
       const result = await callAnthropic({
         system: mode === 'decode' ? DECODE_SYSTEM : TRANSLATE_SYSTEM,
-        messages: [{ role: 'user', content: text }],
+        messages: [{ role: 'user', content: deidentify(text) }],
         maxTokens: 1024
       });
       if (!result) return respond(502, { error: 'No response — please try again.' });
@@ -2993,6 +3084,7 @@ exports.handler = async (event) => {
 
     const PROMOS = {
       MOMONSPECTRUM: { grantMonths: 3, validUntil: '2026-08-14T23:59:59Z', maxRedemptions: 50000 },
+      COMEBACK:      { grantMonths: 1, validUntil: '2026-09-30T23:59:59Z', maxRedemptions: 20000 },
     };
     const promo = PROMOS[code];
     if (!promo) return respond(404, { error: 'That code isn\'t valid. Please double-check it and try again.' });
@@ -3025,6 +3117,22 @@ exports.handler = async (event) => {
 };
 
 // ── Helper: send Expo push notification to admin ──────────────────────────────
+// ── Helper: send an Expo push to a single user by their Cognito sub ────────────
+async function sendPushToSub(sub, title, body, data) {
+  try {
+    if (!sub) return;
+    const item = await dbGet(`push_token:${sub}`);
+    const parsed = dbParse(item);
+    if (!parsed?.token) return;
+    const res = await fetch('https://exp.host/--/api/v2/push/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Accept-Encoding': 'gzip, deflate' },
+      body: JSON.stringify([{ to: parsed.token, title, body, sound: 'default', priority: 'high', ...(data ? { data } : {}) }]),
+    });
+    console.log('[Push] sendPushToSub result:', JSON.stringify(await res.json()).slice(0, 200));
+  } catch(e) { console.error('[Push] sendPushToSub failed:', e?.message); }
+}
+
 async function sendAdminPush(title, body) {
   try {
     // Use the shared dbGet helper which uses the correct TABLE constant

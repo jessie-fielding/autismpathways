@@ -24,8 +24,23 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getValidToken } from './useAuth';
 
 const API_BASE = 'https://inu3nb5lrfvftfyiwprftqshpy0zcegu.lambda-url.us-east-2.on.aws';
+
+/**
+ * Auth headers for the sync endpoints.
+ *
+ * The backup is a family's whole record — child profiles, observations, IEP
+ * goals, Medicaid progress. The server proves the cognitoUserId we send really
+ * belongs to this token before it will read, write, or delete anything, so a
+ * request without a token is refused (401). Never call sync without these.
+ */
+async function syncAuthHeaders(): Promise<Record<string, string>> {
+  const token = await getValidToken();
+  if (!token) throw new Error('Not signed in — cannot sync.');
+  return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+}
 
 // Keys that should NEVER be backed up — sensitive, ephemeral, or device-specific
 const EXCLUDED_KEYS = new Set([
@@ -96,7 +111,7 @@ export async function performBackup(
 
   const res = await fetch(`${API_BASE}/api/sync/backup`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await syncAuthHeaders(),
     body: JSON.stringify({ cognitoUserId, data }),
   });
 
@@ -125,7 +140,8 @@ export async function restoreFromCloud(
 ): Promise<{ restored: boolean; keyCount?: number; backedUpAt?: string }> {
   try {
     const res = await fetch(
-      `${API_BASE}/api/sync/restore?cognitoUserId=${encodeURIComponent(cognitoUserId)}`
+      `${API_BASE}/api/sync/restore?cognitoUserId=${encodeURIComponent(cognitoUserId)}`,
+      { headers: await syncAuthHeaders() }
     );
     if (!res.ok) return { restored: false };
 
@@ -160,6 +176,28 @@ export async function hasLocalData(): Promise<boolean> {
     // Fallback: check for legacy single-profile data
     const profile = await AsyncStorage.getItem('ap_profile');
     return !!profile;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Permanently delete this user's cloud backup.
+ *
+ * Must be called by "Delete All My Data" and by account deletion. Without it,
+ * clearing local data leaves the cloud copy behind — and a reinstall + sign-in
+ * would silently restore everything the family asked us to erase.
+ *
+ * Returns true if the backup is gone (or never existed).
+ */
+export async function deleteCloudBackup(cognitoUserId: string): Promise<boolean> {
+  if (!cognitoUserId) return false;
+  try {
+    const res = await fetch(
+      `${API_BASE}/api/sync/backup?cognitoUserId=${encodeURIComponent(cognitoUserId)}`,
+      { method: 'DELETE', headers: await syncAuthHeaders() }
+    );
+    return res.ok;
   } catch {
     return false;
   }

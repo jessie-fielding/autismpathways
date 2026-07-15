@@ -35,6 +35,7 @@ import {
 } from 'react-native-iap';
 import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
 import { BETA_MODE, IAP_PURCHASED_KEY } from '../../hooks/useIsPremium';
+import { flagPremiumReoffer } from '../../lib/notificationPrimer';
 import {
   trackPaywallViewed,
   trackPaywallDismissed,
@@ -90,6 +91,10 @@ export default function PaywallScreen() {
 
   const onPurchaseSuccess = useCallback(async () => {
     await AsyncStorage.setItem(IAP_PURCHASED_KEY, 'true');
+    // Arm the notification re-offer: on the dashboard we'll ask a premium user to
+    // turn on notifications if they don't already have them (so reply/lead alerts
+    // and reminders can reach them). Consumed once, only if permission isn't on.
+    await flagPremiumReoffer();
     const isLifetime = purchaseKindRef.current === 'lifetime';
     if (isLifetime) logEvent('founding_supporter_purchased');
     else trackPurchaseCompleted(selectedPlan);
