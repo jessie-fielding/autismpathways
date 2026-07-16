@@ -14,6 +14,18 @@ const s3      = new S3Client({ region: 'us-east-2' });
 const TABLE   = 'autism-pathways-users';
 const BUCKET  = 'ap-documents-988261628792-us-east-2-an';
 
+// ─── Cloud backup kill switch ─────────────────────────────────────────────────
+// Paused 2026-07-15. Backup was never opt-in: signing in silently started it, and
+// nobody was asked or told. Until the app ships a real consent prompt, we stop
+// COLLECTING new data. Restore and delete stay live so the ~21 families who already
+// have a backup can still recover it or erase it — pausing writes must not strand
+// anyone's data or quietly destroy it.
+//
+// To re-enable after consent ships: set env var SYNC_WRITES_ENABLED=true on the
+// Lambda (Configuration → Environment variables). No code change, no deploy.
+// Absent or any other value = paused (fail-safe toward not collecting).
+const SYNC_WRITES_ENABLED = process.env.SYNC_WRITES_ENABLED === 'true';
+
 // ─── Secrets ──────────────────────────────────────────────────────────────────
 let _secrets = null;
 async function getSecrets() {
@@ -1912,6 +1924,14 @@ exports.handler = async (event) => {
   // ── Cloud Sync (backup / restore) ─────────────────────────────────────────────
   // POST /api/sync/backup  — upserts a full AsyncStorage snapshot keyed by cognitoUserId
   if (path === '/api/sync/backup' && method === 'POST') {
+    // PAUSED: no new data is collected until the app asks for consent. See
+    // SYNC_WRITES_ENABLED at the top of this file. Restore/delete remain live.
+    if (!SYNC_WRITES_ENABLED) {
+      return respond(503, {
+        error: 'Cloud backup is paused while we add a proper opt-in. Your data on this device is unaffected.',
+        paused: true,
+      });
+    }
     // AUTH: a caller may only write their OWN backup. The identity in the body is
     // never trusted on its own — it must be provably owned by the bearer token.
     const authed = await authorizeSyncOwner(event, (() => {
