@@ -60,15 +60,22 @@ async function getMixpanel(): Promise<Mixpanel | null> {
       } catch (_) {}
 
       // ── Session Replay ──────────────────────────────────────────────────────
-      // Initialize session replay after Mixpanel is ready
+      // Initialize session replay after Mixpanel is ready.
+      // API note: v1.3.0 exports MPSessionReplay (not MixpanelSessionReplay) and
+      // the method is initialize(token, distinctId, config) — NOT init(token, opts).
+      // The old call silently threw into an empty catch, so replay never recorded.
       try {
-        const { MixpanelSessionReplay } = require('@mixpanel/react-native-session-replay');
-        MixpanelSessionReplay.init(MIXPANEL_TOKEN, {
-          wifiOnly: false,       // record on cellular too
-          recordSessionsPercent: 100, // record all sessions
+        const { MPSessionReplay, MPSessionReplayConfig } = require('@mixpanel/react-native-session-replay');
+        const distinctId = await mp.getDistinctId();
+        const replayConfig = new MPSessionReplayConfig({
+          wifiOnly: false,                // record on cellular too
+          autoStartRecording: true,       // begin recording on init
+          recordingSessionsPercent: 100,  // record all sessions (note: recordING)
         });
-      } catch (_) {
-        // Session replay not available in Expo Go — safe to ignore
+        await MPSessionReplay.initialize(MIXPANEL_TOKEN, distinctId, replayConfig);
+      } catch (e) {
+        // Native module absent in Expo Go is expected; anything else we want to see.
+        console.warn('[analytics] session replay init skipped:', (e as Error)?.message);
       }
 
       return _mixpanel;

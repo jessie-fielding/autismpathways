@@ -118,6 +118,7 @@
       "@react-native-firebase/crashlytics",
       "./plugins/withModularHeaders",
       "./plugins/withAndroidSigning",
+      "./plugins/withAndroidCompleteInstall",
       [
         "expo-notifications",
         {
