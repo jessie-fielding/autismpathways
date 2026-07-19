@@ -46,3 +46,7 @@ app-example
 Archive
 Distribute
 Product
+
+# Build artifacts (large; never commit or upload to EAS)
+*.aab
+*.aab.bak
