@@ -10,10 +10,17 @@
  * If consent was already granted, it resolves true immediately (asked once).
  * Otherwise it shows a plain-language sheet with an equal-weight "Not now".
  */
-import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { COLORS, FONT_SIZES, RADIUS, SPACING } from '../lib/theme';
 import { ConsentPurpose, CONSENT_COPY, getConsent, setConsent } from '../lib/consent';
+import { deleteCloudBackup } from '../services/cloudSync';
+
+// Shown once after the v1.2.0 privacy update so existing families, whose backup
+// used to be silent, get a clear one-time choice at open. Bump the key if a
+// future release needs to re-ask.
+const PRIVACY_UPDATE_SEEN_KEY = 'ap_privacy_update_v1_2_seen';
 
 interface ConsentContextValue {
   requestConsent: (purpose: ConsentPurpose) => Promise<boolean>;
@@ -27,6 +34,36 @@ export function ConsentProvider({ children }: { children: React.ReactNode }) {
   const [visible, setVisible] = useState(false);
   const [purpose, setPurpose] = useState<ConsentPurpose | null>(null);
   const resolver = useRef<((v: boolean) => void) | null>(null);
+
+  // One-time "your privacy matters" notice after the update.
+  const [updateVisible, setUpdateVisible] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    AsyncStorage.getItem(PRIVACY_UPDATE_SEEN_KEY)
+      .then((seen) => {
+        if (alive && seen !== 'true') setUpdateVisible(true);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const chooseBackup = useCallback(async (on: boolean) => {
+    setUpdateVisible(false);
+    try {
+      await setConsent('cloud_backup', on);
+      if (!on) {
+        // Turning off deletes the existing cloud copy — same path as Settings.
+        const syncId = await AsyncStorage.getItem('authUserEmail');
+        if (syncId) await deleteCloudBackup(syncId);
+      }
+    } catch {}
+    try {
+      await AsyncStorage.setItem(PRIVACY_UPDATE_SEEN_KEY, 'true');
+    } catch {}
+  }, []);
 
   const requestConsent = useCallback(async (p: ConsentPurpose) => {
     const existing = await getConsent(p);
@@ -87,6 +124,45 @@ export function ConsentProvider({ children }: { children: React.ReactNode }) {
                 </Text>
               </>
             )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* One-time privacy-update notice (existing families get a clear choice). */}
+      <Modal
+        visible={updateVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => chooseBackup(true)}
+      >
+        <View style={styles.backdrop}>
+          <View style={styles.card}>
+            <Text style={styles.title}>Your privacy matters to us 💜</Text>
+            <Text style={styles.body}>
+              We've added a way for you to choose. Autism Pathways keeps a
+              private, encrypted backup of your data so you can restore it if you
+              get a new phone. It stays tied to your account, no other family can
+              see it, and we never sell it.{'\n\n'}You're in control: keep it on,
+              or turn it off any time, which deletes the cloud copy. Either way,
+              everything on this device stays yours.
+            </Text>
+            <TouchableOpacity
+              style={styles.allow}
+              onPress={() => chooseBackup(true)}
+              accessibilityRole="button"
+            >
+              <Text style={styles.allowText}>Keep backup on</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.deny}
+              onPress={() => chooseBackup(false)}
+              accessibilityRole="button"
+            >
+              <Text style={styles.denyText}>Turn backup off</Text>
+            </TouchableOpacity>
+            <Text style={styles.footnote}>
+              You can change this any time in Settings.
+            </Text>
           </View>
         </View>
       </Modal>
