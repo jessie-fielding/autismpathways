@@ -1,10 +1,11 @@
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AuthProvider } from '../services/useAuth';
 import { LanguageProvider } from '../lib/LanguageContext';
 import { PmipProviderStoreProvider } from '../lib/pmip/pmipProviderStore';
+import { ConsentProvider } from '../components/ConsentProvider';
 import NotificationPermissionPrompt from '../components/NotificationPermissionPrompt';
 import ViewAsUserBanner from '../components/ViewAsUserBanner';
 import * as Notifications from 'expo-notifications';
@@ -46,22 +47,30 @@ export default function RootLayout() {
       }
       appStateRef.current = nextState;
     });
-    return () => sub.remove();
+    // Tapping the weekly Safe Space prompt push opens the community landing,
+    // where the current prompt card lives.
+    const notifSub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data: any = response?.notification?.request?.content?.data;
+      if (data?.type === 'weekly_prompt') router.push('/safe-space');
+    });
+    return () => { sub.remove(); notifSub.remove(); };
   }, []);
 
   return (
     <LanguageProvider>
     <AuthProvider>
       <PmipProviderStoreProvider>
-        <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
-          </Stack>
-          <StatusBar style="auto" />
-          <NotificationPermissionPrompt />
-          <ViewAsUserBanner />
-        </ThemeProvider>
+        <ConsentProvider>
+          <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
+            </Stack>
+            <StatusBar style="auto" />
+            <NotificationPermissionPrompt />
+            <ViewAsUserBanner />
+          </ThemeProvider>
+        </ConsentProvider>
       </PmipProviderStoreProvider>
     </AuthProvider>
     </LanguageProvider>

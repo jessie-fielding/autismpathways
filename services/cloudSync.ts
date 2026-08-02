@@ -25,6 +25,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getValidToken } from './useAuth';
+import { isBackupEnabled } from '../lib/consent';
 
 const API_BASE = 'https://inu3nb5lrfvftfyiwprftqshpy0zcegu.lambda-url.us-east-2.on.aws';
 
@@ -89,6 +90,12 @@ export function scheduleBackup(cognitoUserId: string | null): void {
 export async function performBackup(
   cognitoUserId: string
 ): Promise<{ success: boolean; sizeBytes: number }> {
+  // Respect the family's choice: if they've turned cloud backup off, never
+  // send their data, no matter which path called us.
+  if (!(await isBackupEnabled())) {
+    return { success: true, sizeBytes: 0 };
+  }
+
   // Read all keys from AsyncStorage
   const allKeys = await AsyncStorage.getAllKeys();
 

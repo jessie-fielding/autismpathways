@@ -4,7 +4,8 @@ import {
   Switch, Alert, Linking, ActivityIndicator,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { deleteCloudBackup } from '../../services/cloudSync';
+import { deleteCloudBackup, scheduleBackup } from '../../services/cloudSync';
+import { ConsentPurpose, CONSENT_COPY, getConsent, setConsent, isBackupEnabled } from '../../lib/consent';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
@@ -84,6 +85,13 @@ export default function SettingsScreen() {
     ap_notification_weekly: true,
     ap_notification_waiver: true,
   });
+  const [consents, setConsents] = useState<Record<ConsentPurpose, boolean>>({
+    ocr: false,
+    ai_translator: false,
+    safe_space: false,
+    provider_connection: false,
+    cloud_backup: true,
+  });
   const [deleting, setDeleting] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
   const [impersonating, setImpersonating] = useState(false);
@@ -120,6 +128,23 @@ export default function SettingsScreen() {
         if (val !== null) notifState[item.key] = val === 'true';
       });
       setNotifs(notifState);
+
+      // Load consent choices (blocking purposes default off until asked;
+      // cloud backup defaults on).
+      const [ocrC, aiC, ssC, pcC, backupOn] = await Promise.all([
+        getConsent('ocr'),
+        getConsent('ai_translator'),
+        getConsent('safe_space'),
+        getConsent('provider_connection'),
+        isBackupEnabled(),
+      ]);
+      setConsents({
+        ocr: ocrC === true,
+        ai_translator: aiC === true,
+        safe_space: ssC === true,
+        provider_connection: pcC === true,
+        cloud_backup: backupOn,
+      });
     } catch (e) {
       console.log('Settings load error', e);
     }
@@ -131,6 +156,40 @@ export default function SettingsScreen() {
     await AsyncStorage.setItem(key, String(value));
     // Re-schedule notifications based on new settings
     scheduleAll(newNotifs as NotifSettings);
+  };
+
+  const toggleConsent = async (p: ConsentPurpose, value: boolean) => {
+    setConsents((prev) => ({ ...prev, [p]: value }));
+    await setConsent(p, value);
+  };
+
+  const toggleBackup = async (value: boolean) => {
+    if (!value) {
+      // Opting out: warn honestly, then actually delete the cloud copy.
+      Alert.alert(
+        'Turn off cloud backup?',
+        "Your data stays on this phone, but we'll delete your cloud copy. If you lose or replace this phone, your child's history can't be restored.",
+        [
+          { text: 'Keep backup on', style: 'cancel' },
+          {
+            text: 'Turn off & delete',
+            style: 'destructive',
+            onPress: async () => {
+              setConsents((prev) => ({ ...prev, cloud_backup: false }));
+              await setConsent('cloud_backup', false);
+              const syncId = await AsyncStorage.getItem('authUserEmail');
+              if (syncId) await deleteCloudBackup(syncId);
+            },
+          },
+        ]
+      );
+      return;
+    }
+    // Opting in: remember it and back up now.
+    setConsents((prev) => ({ ...prev, cloud_backup: true }));
+    await setConsent('cloud_backup', true);
+    const syncId = await AsyncStorage.getItem('authUserEmail');
+    if (syncId) scheduleBackup(syncId);
   };
 
   // ── Delete & Anonymize ────────────────────────────────────────────────────
@@ -473,6 +532,38 @@ export default function SettingsScreen() {
         </View>
         <Text style={styles.notifNote}>
           Notifications will be sent as local reminders on your device. You can change these anytime.
+        </Text>
+
+        {/* PRIVACY & CONSENT */}
+        <Text style={styles.sectionLabel}>PRIVACY & CONSENT</Text>
+        <View style={styles.card}>
+          <Row
+            icon="☁️"
+            title={CONSENT_COPY.cloud_backup.settingsLabel}
+            subtitle={CONSENT_COPY.cloud_backup.settingsDesc}
+            isSwitch
+            value={consents.cloud_backup}
+            onPress={((v: boolean) => toggleBackup(v)) as any}
+          />
+          <View style={styles.divider} />
+          {(['ocr', 'ai_translator', 'safe_space', 'provider_connection'] as ConsentPurpose[]).map(
+            (p, idx, arr) => (
+              <React.Fragment key={p}>
+                <Row
+                  icon="🔒"
+                  title={CONSENT_COPY[p].settingsLabel}
+                  subtitle={CONSENT_COPY[p].settingsDesc}
+                  isSwitch
+                  value={consents[p]}
+                  onPress={((v: boolean) => toggleConsent(p, v)) as any}
+                />
+                {idx < arr.length - 1 && <View style={styles.divider} />}
+              </React.Fragment>
+            )
+          )}
+        </View>
+        <Text style={styles.notifNote}>
+          We ask before anything is shared, and you're always in control here.
         </Text>
 
         {/* YOUR JOURNEY */}

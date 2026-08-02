@@ -20,6 +20,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
 import { useIsPremium } from '../../hooks/useIsPremium';
 import {trackPaywallViewed, trackProviderTranslatorOpened, logScreenView, useScreenTime} from '../../lib/analytics';
+import { useConsent } from '../../components/ConsentProvider';
 
 const API_BASE = 'https://inu3nb5lrfvftfyiwprftqshpy0zcegu.lambda-url.us-east-2.on.aws';
 const USAGE_KEY = 'ap_provider_translator_count';
@@ -83,6 +84,7 @@ export default function ProviderTranslatorScreen() {
   useEffect(() => { logScreenView('provider_translator'); trackProviderTranslatorOpened(); }, []);
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { requestConsent } = useConsent();
   const { isPremium } = useIsPremium();
   const [usageCount, setUsageCount] = useState(0);
   const [mode, setMode] = useState<Mode>('translate');
@@ -135,6 +137,9 @@ export default function ProviderTranslatorScreen() {
     });
 
     if (!result.canceled && result.assets[0]?.base64) {
+      // The whole image goes to our AI provider and cannot be scrubbed first —
+      // ask before it leaves the device.
+      if (!(await requestConsent('ocr'))) return;
       setIsLoading(true);
       setResult(null);
       try {
@@ -173,6 +178,9 @@ export default function ProviderTranslatorScreen() {
     });
 
     if (!result.canceled && result.assets[0]?.base64) {
+      // The whole image goes to our AI provider and cannot be scrubbed first —
+      // ask before it leaves the device.
+      if (!(await requestConsent('ocr'))) return;
       setIsLoading(true);
       setResult(null);
       try {
@@ -213,6 +221,7 @@ export default function ProviderTranslatorScreen() {
       return;
     }
 
+    if (!(await requestConsent('ai_translator'))) return;
     setIsLoading(true);
     setResult(null);
 

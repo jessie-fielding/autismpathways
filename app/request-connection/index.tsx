@@ -22,12 +22,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { COLORS, SPACING, FONT_SIZES, RADIUS, SHADOWS } from '../../lib/theme';
 import { addSentRequest } from '../../services/connections';
+import { useConsent } from '../../components/ConsentProvider';
 
 type ShareOption = 'email' | 'phone' | 'neither';
 
 export default function RequestConnection() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { requestConsent } = useConsent();
   const params = useLocalSearchParams<{
     providerId: string;
     providerName: string;
@@ -62,6 +64,7 @@ export default function RequestConnection() {
         setSubmitting(false);
         return;
       }
+      if (!(await requestConsent('provider_connection'))) { setSubmitting(false); return; }
       await addSentRequest({
         providerId:       params.providerId ?? 'unknown',
         providerName:     params.providerName ?? 'Provider',

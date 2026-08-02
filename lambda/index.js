@@ -1,7 +1,7 @@
 'use strict';
 
 const https = require('https');
-const { DynamoDBClient, GetItemCommand, PutItemCommand, DeleteItemCommand } = require('@aws-sdk/client-dynamodb');
+const { DynamoDBClient, GetItemCommand, PutItemCommand, DeleteItemCommand, ScanCommand } = require('@aws-sdk/client-dynamodb');
 const { SSMClient, GetParametersCommand } = require('@aws-sdk/client-ssm');
 const { CognitoIdentityProviderClient, InitiateAuthCommand } = require('@aws-sdk/client-cognito-identity-provider');
 const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
@@ -564,10 +564,84 @@ async function runPolicyCheck() {
   return { items, lastRunAt: nowIso };
 }
 
+// ─── Weekly Safe Space prompt push ──────────────────────────────────────────
+// Mirrors the client rotation in app/safe-space/index.tsx: 7 prompts indexed by
+// the week number, so the server and app always agree on which prompt is live.
+// Fired by a weekly EventBridge rule whose constant input is { "weeklyPrompt": true }.
+const COMMUNITY_PROMPTS = [
+  'What is one thing you wish other parents knew about being a special needs parent?',
+  "What's one thing you'd love the community's advice on — toileting, school, therapy?",
+  'What is something we should celebrate that your child did this week?',
+  'Tell us about you and your family.',
+  'What has been the most difficult challenge this week?',
+  "Looking back, what's one thing you'd tell yourself after your child's diagnosis?",
+  'What is one phrase or piece of advice from this journey that could help other parents?',
+];
+function currentWeeklyPromptIndex() {
+  const week = Math.floor(Date.now() / (7 * 24 * 60 * 60 * 1000));
+  return week % COMMUNITY_PROMPTS.length;
+}
+
+async function sendWeeklyPromptPush() {
+  const idx = currentWeeklyPromptIndex();
+  const promptId = `weekly_${idx}`;
+  const prompt = COMMUNITY_PROMPTS[idx];
+
+  // Collect every registered push token (pk begins_with 'push_token:').
+  const tokens = [];
+  let ExclusiveStartKey;
+  do {
+    const page = await dynamo.send(new ScanCommand({
+      TableName: TABLE,
+      FilterExpression: 'begins_with(pk, :p)',
+      ExpressionAttributeValues: { ':p': { S: 'push_token:' } },
+      ProjectionExpression: '#d',
+      ExpressionAttributeNames: { '#d': 'data' },
+      ExclusiveStartKey,
+    }));
+    for (const item of page.Items || []) {
+      try {
+        const d = JSON.parse(item.data?.S || '{}');
+        if (d.token) tokens.push(d.token);
+      } catch (_) {}
+    }
+    ExclusiveStartKey = page.LastEvaluatedKey;
+  } while (ExclusiveStartKey);
+
+  if (tokens.length === 0) return { sent: 0, promptId };
+
+  // Expo accepts up to 100 messages per request.
+  let sent = 0;
+  for (let i = 0; i < tokens.length; i += 100) {
+    const batch = tokens.slice(i, i + 100).map((to) => ({
+      to,
+      title: "This week's Safe Space prompt 💜",
+      body: 'A new community prompt is live. Come share when you have a moment.',
+      data: { type: 'weekly_prompt', promptId, prompt },
+      sound: 'default',
+    }));
+    try {
+      const res = await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(batch),
+      });
+      await res.json().catch(() => ({}));
+      sent += batch.length;
+    } catch (e) { console.error('[WeeklyPush] batch failed:', e?.message); }
+  }
+  return { sent, promptId };
+}
+
 // ─── Lambda handler ───────────────────────────────────────────────────────────
 exports.handler = async (event) => {
-  // Scheduled EventBridge run → execute the Policy Watch check and exit.
-  if (event && (event.source === 'aws.events' || event['detail-type'] === 'Scheduled Event' || event.policyCheck === true)) {
+  // Scheduled EventBridge runs. The weekly-prompt rule passes { weeklyPrompt: true };
+  // everything else scheduled falls through to the Policy Watch check.
+  if (event && (event.source === 'aws.events' || event['detail-type'] === 'Scheduled Event' || event.policyCheck === true || event.weeklyPrompt === true)) {
+    if (event.weeklyPrompt === true) {
+      try { const r = await sendWeeklyPromptPush(); console.log('Weekly prompt push complete:', JSON.stringify(r)); return { ok: true, ...r }; }
+      catch (e) { console.error('Weekly prompt push failed:', e?.message); return { ok: false }; }
+    }
     try { const r = await runPolicyCheck(); console.log('Policy check complete:', r.lastRunAt); return { ok: true, lastRunAt: r.lastRunAt }; }
     catch (e) { console.error('Scheduled policy check failed:', e?.message); return { ok: false }; }
   }

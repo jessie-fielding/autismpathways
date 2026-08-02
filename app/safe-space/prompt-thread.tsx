@@ -19,6 +19,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
 import { lambdaFetch } from '../../services/useAuth';
 import { logScreenView, useScreenTime } from '../../lib/analytics';
+import { useConsent } from '../../components/ConsentProvider';
 
 const API_BASE = 'https://inu3nb5lrfvftfyiwprftqshpy0zcegu.lambda-url.us-east-2.on.aws';
 
@@ -65,6 +66,7 @@ export default function PromptThreadScreen() {
   useScreenTime('safe_space_prompt_thread');
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { requestConsent } = useConsent();
   const params = useLocalSearchParams<{ promptId: string; prompt: string }>();
   const promptId = params.promptId || '';
   const promptText = params.prompt || 'This week’s prompt';
@@ -140,6 +142,7 @@ export default function PromptThreadScreen() {
   const submitResponse = async () => {
     const text = draft.trim();
     if (!text) return;
+    if (!(await requestConsent('safe_space'))) return;
     setPosting(true);
     try {
       const res = await lambdaFetch(`${API_BASE}/api/forum/posts`, {

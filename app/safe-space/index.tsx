@@ -21,6 +21,7 @@ import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
 import { useChildChanged } from '../../hooks/useChildChanged';
 import { lambdaFetch } from '../../services/useAuth';
 import { trackSafeSpaceOpened, logScreenView, useScreenTime } from '../../lib/analytics';
+import { useConsent } from '../../components/ConsentProvider';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 const STORE_KEY = 'ap_journal_entries';
@@ -110,6 +111,7 @@ export default function SafeSpaceScreen() {
   useEffect(() => { logScreenView('safe_space'); trackSafeSpaceOpened(); }, []);
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { requestConsent } = useConsent();
 
   const [view, setView]             = useState<ScreenView>('home');
   const [preview, setPreview]       = useState<any[]>([]);
@@ -274,6 +276,7 @@ export default function SafeSpaceScreen() {
 
   // ── Share to community ─────────────────────────────────────────────────────
   const shareToForum = async (entry: JournalEntry, anonymous: boolean) => {
+    if (!(await requestConsent('safe_space'))) return;
     setSharing(true);
     try {
       const res = await lambdaFetch(`${API_BASE}/api/forum/posts`, {
