@@ -608,12 +608,16 @@ async function sendWeeklyPromptPush() {
     ExclusiveStartKey = page.LastEvaluatedKey;
   } while (ExclusiveStartKey);
 
-  if (tokens.length === 0) return { sent: 0, promptId };
+  // One device can be registered under several identities (reinstalls, multiple
+  // devices, TestFlight + App Store), which would send it duplicate pushes.
+  // Dedupe by token value so every device gets exactly one.
+  const uniqueTokens = [...new Set(tokens)];
+  if (uniqueTokens.length === 0) return { sent: 0, promptId };
 
   // Expo accepts up to 100 messages per request.
   let sent = 0;
-  for (let i = 0; i < tokens.length; i += 100) {
-    const batch = tokens.slice(i, i + 100).map((to) => ({
+  for (let i = 0; i < uniqueTokens.length; i += 100) {
+    const batch = uniqueTokens.slice(i, i + 100).map((to) => ({
       to,
       title: "This week's Safe Space prompt 💜",
       body: 'A new community prompt is live. Come share when you have a moment.',
