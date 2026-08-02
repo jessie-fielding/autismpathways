@@ -63,7 +63,7 @@ export const MEDICAID_STATES: Record<string, MedicaidStateData> = {
     ],
     medicaidPhone: '1-800-711-6994',
     stateTip:
-      'Colorado uses the PMIP form specifically — ask your provider for it by name. Once your child has LTD approval, you can apply for the CES Waiver through your county.',
+      'Colorado uses the PMIP form specifically — ask your provider for it by name. Once your child has LTD approval, you can apply for the CES Waiver through your county. In Colorado, personal care and homemaker services are now provided through Community First Choice (CFC), an entitlement with no waitlist, rather than through the waivers, so your child can get those services without waiting on a waiver slot.',
     phoneScript:
       `"I'd like to submit an LTD application for my child. They have a completed PMIP form from their provider. Can you tell me the process and where to submit?"`,
   },

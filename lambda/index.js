@@ -3057,6 +3057,9 @@ exports.handler = async (event) => {
         lastCheckedAt: i.lastCheckedAt,
         status: (i.status === 'update_flagged' && !i.reviewed) ? 'reviewing' : i.status,
         note: (i.reviewed && i.note) ? i.note : '',
+        // Only expose a note's state scope once it's approved, so staged notes
+        // never leak. Null means the note applies to all states.
+        states: (i.reviewed && Array.isArray(i.states) && i.states.length) ? i.states : null,
       }));
       return respond(200, { items: safe, lastRunAt: data.lastRunAt });
     } catch (e) { return respond(200, { items: [], lastRunAt: null }); }
@@ -3076,7 +3079,7 @@ exports.handler = async (event) => {
     if (!admin) return respond(403, { error: 'Admin only.' });
     let body;
     try { body = JSON.parse(event.body || '{}'); } catch (e) { return respond(400, { error: 'Invalid JSON.' }); }
-    const { id, status, note } = body;
+    const { id, status, note, states } = body;
     if (!id) return respond(400, { error: 'id required.' });
     try {
       const data = dbParse(await dbGet('policy_status')) || { items: [] };
@@ -3084,6 +3087,13 @@ exports.handler = async (event) => {
       if (idx < 0) return respond(404, { error: 'Topic not found.' });
       if (status) data.items[idx].status = status;
       if (note !== undefined) data.items[idx].note = String(note).slice(0, 240);
+      if (states !== undefined) {
+        // Scope this update to specific state codes (e.g. ["VA"]); pass [] or
+        // null to clear the scope and show the update to all states.
+        data.items[idx].states = (Array.isArray(states) && states.length)
+          ? states.map(s => String(s).toUpperCase().trim()).slice(0, 60)
+          : null;
+      }
       data.items[idx].reviewed = true; // founder-set → approved for families to see
       data.items[idx].lastCheckedAt = new Date().toISOString();
       await dbPut('policy_status', data);
@@ -3103,8 +3113,11 @@ exports.handler = async (event) => {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return respond(400, { error: 'That doesn\'t look like a valid email — please check it.' });
 
     const PROMOS = {
-      MOMONSPECTRUM: { grantMonths: 3, validUntil: '2026-08-14T23:59:59Z', maxRedemptions: 50000 },
-      COMEBACK:      { grantMonths: 1, validUntil: '2026-09-30T23:59:59Z', maxRedemptions: 20000 },
+      MOMONSPECTRUM: { grantMonths: 3,  validUntil: '2026-08-14T23:59:59Z', maxRedemptions: 50000 },
+      COMEBACK:      { grantMonths: 1,  validUntil: '2026-09-30T23:59:59Z', maxRedemptions: 20000 },
+      // Hardship grants: assigned by admin on approval, given privately to approved
+      // applicants only. Guessable code, so cap is low — rotate if the counter climbs.
+      PREMIUM12:     { grantMonths: 12, validUntil: '2027-07-31T23:59:59Z', maxRedemptions: 50 },
     };
     const promo = PROMOS[code];
     if (!promo) return respond(404, { error: 'That code isn\'t valid. Please double-check it and try again.' });
