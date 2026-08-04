@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   Modal, TextInput, Alert, KeyboardAvoidingView, Platform,
-  Linking, FlatList,
+  Linking,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
@@ -802,17 +802,16 @@ export default function ServicesTrackerScreen() {
                 <View style={[s.inlinePickerSheet, { maxHeight: 400 }]}>
                   <View style={s.durationHandle} />
                   <Text style={s.durationTitle}>Select Time</Text>
-                  <FlatList
-                    data={['6:00 AM','6:30 AM','7:00 AM','7:30 AM','8:00 AM','8:30 AM','9:00 AM','9:30 AM',
+                  <ScrollView
+                    showsVerticalScrollIndicator
+                    keyboardShouldPersistTaps="handled"
+                    style={{ width: '100%' }}
+                  >
+                    {['6:00 AM','6:30 AM','7:00 AM','7:30 AM','8:00 AM','8:30 AM','9:00 AM','9:30 AM',
                       '10:00 AM','10:30 AM','11:00 AM','11:30 AM','12:00 PM','12:30 PM',
                       '1:00 PM','1:30 PM','2:00 PM','2:30 PM','3:00 PM','3:30 PM',
                       '4:00 PM','4:30 PM','5:00 PM','5:30 PM','6:00 PM','6:30 PM',
-                      '7:00 PM','7:30 PM','8:00 PM']}
-                    keyExtractor={(item) => item}
-                    showsVerticalScrollIndicator
-                    keyboardShouldPersistTaps="always"
-                    style={{ width: '100%' }}
-                    renderItem={({ item: label }) => {
+                      '7:00 PM','7:30 PM','8:00 PM'].map((label) => {
                       const [timePart, ampm] = label.split(' ');
                       const [hStr, mStr] = timePart.split(':');
                       let h24 = parseInt(hStr, 10);
@@ -826,6 +825,7 @@ export default function ServicesTrackerScreen() {
                       const isSelected = currentVal === val24;
                       return (
                         <TouchableOpacity
+                          key={label}
                           style={[s.durationOption, isSelected && s.durationOptionOn]}
                           onPress={() => {
                             if (timePickerTarget === 'global') {
@@ -839,8 +839,8 @@ export default function ServicesTrackerScreen() {
                           <Text style={[s.durationOptionText, isSelected && s.durationOptionTextOn]}>{label}</Text>
                         </TouchableOpacity>
                       );
-                    }}
-                  />
+                    })}
+                  </ScrollView>
                 </View>
               </TouchableOpacity>
             )}
