@@ -508,7 +508,7 @@ export default function StartHereScreen() {
 
               <View style={styles.heroBanner}>
                 <Text style={styles.label}>⭐ Unlock everything with Premium.</Text>
-                <Text style={styles.heroSubtitle}>Your free account includes the core tools. Premium adds My Contacts, Talking Points, cross-device sync, and more — for $9.99/mo.</Text>
+                <Text style={styles.heroSubtitle}>Your free account includes the core tools. Premium adds My Contacts, Talking Points, cross-device sync, and more — for $14.99/mo.</Text>
               </View>
             </View>
 
