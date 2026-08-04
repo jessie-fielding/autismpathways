@@ -289,8 +289,13 @@ export default function PremiumFeaturesScreen() {
         <View style={styles.bottomCta}>
           <TouchableOpacity style={styles.trialBtnBottom} onPress={goToPurchase} activeOpacity={0.85}>
             <Text style={styles.trialBtnText}>⭐ Start Free Trial</Text>
-            <Text style={styles.trialBtnSub}>7 days free · then less than your weekly coffee ☕</Text>
+            <Text style={styles.trialBtnSub}>7 days free, then $14.99/month</Text>
           </TouchableOpacity>
+          <Text style={styles.trialTerms}>
+            Your 7-day free trial starts when you subscribe. If you do not cancel before it ends, it
+            becomes a $14.99/month subscription (or $79.99/year) that renews automatically until you
+            cancel. Cancel anytime in your App Store or Google Play settings.
+          </Text>
           <TouchableOpacity onPress={() => router.back()} style={styles.skipBtn}>
             <Text style={styles.skipText}>Maybe later</Text>
           </TouchableOpacity>
@@ -422,6 +427,7 @@ const styles = StyleSheet.create({
   },
   trialBtnText: { color: COLORS.white, fontSize: FONT_SIZES.md, fontWeight: '800' },
   trialBtnSub: { color: 'rgba(255,255,255,0.8)', fontSize: 11, marginTop: 3 },
+  trialTerms: { color: COLORS.textLight, fontSize: 11, lineHeight: 16, textAlign: 'center', marginTop: SPACING.sm, paddingHorizontal: SPACING.xs },
   skipBtn: { paddingVertical: SPACING.md },
   skipText: { color: COLORS.textMid, fontSize: FONT_SIZES.sm },
   legalLinks: { flexDirection: 'row', gap: SPACING.sm, alignItems: 'center', marginTop: SPACING.md },

@@ -314,6 +314,21 @@ export default function PaywallScreen() {
           </TouchableOpacity>
           <Text style={styles.priceNote}>No charge today · cancel before day 7 and pay nothing</Text>
 
+          {/* Full auto-renewing subscription terms — App Store & Google Play compliance */}
+          <Text style={styles.subTerms}>
+            Your 7-day free trial starts when you subscribe. If you do not cancel before it ends, it
+            automatically becomes a {selectedPlan === 'annual'
+              ? `${annualPrice ?? '$79.99'}/year`
+              : `${monthlyPrice ?? '$14.99'}/month`} subscription that renews automatically until you
+            cancel. Cancel anytime, at least 24 hours before the trial ends, in your App Store or
+            Google Play subscription settings.
+          </Text>
+          <View style={styles.subLegalRow}>
+            <Text style={styles.subLegalLink} onPress={() => Linking.openURL('https://autismpathways.app/terms')}>Terms of Use</Text>
+            <Text style={styles.subLegalDot}>  ·  </Text>
+            <Text style={styles.subLegalLink} onPress={() => Linking.openURL('https://info.autismpathways.app/privacy-policy')}>Privacy Policy</Text>
+          </View>
+
           {/* Annual option — fine print */}
           <TouchableOpacity
             style={styles.annualFineprint}
@@ -391,7 +406,7 @@ export default function PaywallScreen() {
           <Text style={styles.sectionTitle}>Questions</Text>
           <View style={styles.faqCard}>
             <Text style={styles.faqQ}>Can I cancel anytime?</Text>
-            <Text style={styles.faqA}>Yes. Cancel through your iPhone Settings → Apple ID → Subscriptions at any time. No questions asked.</Text>
+            <Text style={styles.faqA}>Yes. On iPhone, cancel through Settings → Apple ID → Subscriptions. On Android, cancel through the Play Store → Subscriptions. You can cancel any time, no questions asked.</Text>
           </View>
           <View style={styles.faqCard}>
             <Text style={styles.faqQ}>Is my data safe?</Text>
@@ -534,6 +549,10 @@ const styles = StyleSheet.create({
   heroTitle: { fontSize: FONT_SIZES.xxl, fontWeight: '800', color: COLORS.white, textAlign: 'center', marginBottom: SPACING.sm },
   heroSub: { fontSize: FONT_SIZES.sm, color: 'rgba(255,255,255,0.75)', textAlign: 'center', lineHeight: 20, marginBottom: SPACING.lg },
   priceNote: { fontSize: FONT_SIZES.xs, color: 'rgba(255,255,255,0.55)', marginTop: SPACING.sm },
+  subTerms: { fontSize: 11, lineHeight: 16, color: 'rgba(255,255,255,0.6)', marginTop: SPACING.md, textAlign: 'center' },
+  subLegalRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: SPACING.xs },
+  subLegalLink: { fontSize: 11, color: 'rgba(255,255,255,0.85)', textDecorationLine: 'underline' },
+  subLegalDot: { fontSize: 11, color: 'rgba(255,255,255,0.5)' },
   planToggle: { flexDirection: 'row', gap: SPACING.sm, width: '100%', marginTop: SPACING.sm, marginBottom: SPACING.lg },
   planOption: { flex: 1, backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: RADIUS.md, paddingVertical: SPACING.md, paddingHorizontal: SPACING.sm, alignItems: 'center', borderWidth: 2, borderColor: 'transparent' },
   planOptionActive: { backgroundColor: COLORS.white, borderColor: COLORS.white },
