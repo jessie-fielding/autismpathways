@@ -202,6 +202,14 @@ export const trackPathwayOpened = (pathway: string) =>
 export const trackPathwayStepCompleted = (pathway: string, step: number) =>
   logEvent('pathway_step_completed', { pathway, step });
 
+/**
+ * Fires when a family REACHES a step in a pathway (on screen mount). This is the
+ * one to build funnels on: pick event `pathway_step`, filter by `pathway`, and
+ * order by `step` (or `step_name`) to see exactly where people drop off.
+ */
+export const trackPathwayStep = (pathway: string, step: number, stepName: string) =>
+  logEvent('pathway_step', { pathway, step, step_name: stepName });
+
 /** User opens the waiver utilization hub */
 export const trackWaiverUtilizationOpened = () =>
   logEvent('waiver_utilization_opened');

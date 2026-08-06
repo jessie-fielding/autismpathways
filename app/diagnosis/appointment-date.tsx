@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { trackPathwayStep } from '../../lib/analytics';
 import {
   View,
   Text,
@@ -29,6 +30,7 @@ const COLORS = {
 };
 
 export default function AppointmentDateScreen() {
+  useEffect(() => { trackPathwayStep('diagnosis', 5, 'appointment_date'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { key: childKey } = useActiveChild();

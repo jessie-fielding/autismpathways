@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { trackPathwayStep } from '../../lib/analytics';
 import { Linking, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -14,6 +15,7 @@ const TOTAL_STEPS = 6;
 const CURRENT_STEP = 4;
 
 export default function EvaluatorListScreen() {
+  useEffect(() => { trackPathwayStep('diagnosis', 4, 'evaluator_list'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { key: childKey } = useActiveChild();

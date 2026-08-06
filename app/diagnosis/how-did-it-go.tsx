@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { trackPathwayStep } from '../../lib/analytics';
 import {
   Animated,
   ScrollView,
@@ -37,6 +38,7 @@ const COLORS = {
 };
 
 export default function HowDidItGoScreen() {
+  useEffect(() => { trackPathwayStep('diagnosis', 6, 'how_did_it_go'); }, []);
   const router = useRouter();
   const { key: childKey } = useActiveChild();
   const params = useLocalSearchParams<{
