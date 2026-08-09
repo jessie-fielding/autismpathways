@@ -2154,7 +2154,7 @@ exports.handler = async (event) => {
     try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
     let body;
     try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
-    const { deviceId, providerName, practiceName, specialty, state, city, county, bio, medicaidAccepted, telehealth, acceptingNew, openToConnect, tags, phone, website, npiNumber, einNumber, credentialPhotoUrl, verificationStatus, logoUrl, hoursText, agesServed, languages, insurances } = body;
+    const { deviceId, providerName, practiceName, specialty, state, city, county, bio, medicaidAccepted, telehealth, acceptingNew, openToConnect, tags, phone, website, npiNumber, einNumber, credentialPhotoUrl, verificationStatus, logoUrl, hoursText, agesServed, languages, insurances, audiences } = body;
     if (!providerName || !specialty) return respond(400, { error: 'providerName and specialty are required.' });
     try {
       const item = await dbGet('admin_registered_providers');
@@ -2198,6 +2198,9 @@ exports.handler = async (event) => {
         acceptingNew: acceptingNew !== false,
         openToConnect: !!openToConnect,
         tags: Array.isArray(tags) ? tags : (existing.tags || []),
+        // Which app audiences this provider serves (autism / disability / adult).
+        // Defaults to ['autism'] for legacy signups that predate the tag.
+        audiences: (Array.isArray(audiences) && audiences.length) ? audiences : (existing.audiences || ['autism']),
         npiNumber: npiNumber || existing.npiNumber || null,
         einNumber: einNumber || existing.einNumber || null,
         credentialPhotoUrl: credentialPhotoUrl || existing.credentialPhotoUrl || null,
@@ -2336,6 +2339,7 @@ exports.handler = async (event) => {
       const qs = event.queryStringParameters || {};
       const filterState = qs.state;
       const filterSpecialty = qs.specialty;
+      const filterAudience = qs.audience; // autism | disability | adult; omit = all (legacy)
 
       // ALL self-registered providers get a free listing (not just those open to connect)
       const regItem = await dbGet('admin_registered_providers');
@@ -2395,6 +2399,7 @@ exports.handler = async (event) => {
           lastSeenAt: p.lastSeenAt || null,
           openToConnect: !!p.openToConnect,
           verificationStatus: p.verificationStatus || 'unverified',
+          audiences: (Array.isArray(p.audiences) && p.audiences.length) ? p.audiences : ['autism'],
           source: 'self_registered',
         }));
 
@@ -2405,6 +2410,12 @@ exports.handler = async (event) => {
       if (filterSpecialty) {
         openToConnect = openToConnect.filter(p => p.specialty === filterSpecialty);
         adminApproved = adminApproved.filter(p => p.specialty === filterSpecialty);
+      }
+      if (filterAudience) {
+        openToConnect = openToConnect.filter(p => p.audiences.includes(filterAudience));
+        // Admin-approved submissions came in through Autism Pathways, so they
+        // serve the autism audience only.
+        adminApproved = filterAudience === 'autism' ? adminApproved : [];
       }
 
       return respond(200, { openToConnect, adminApproved });
