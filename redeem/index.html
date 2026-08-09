@@ -56,7 +56,7 @@
   <div class="card" id="form-card">
     <div class="badge">🎁</div>
     <h1>Redeem your free Premium</h1>
-    <p class="sub"><b>3 months of Autism Pathways Premium</b>, on us. Enter your email and code below — it works on iPhone and Android.</p>
+    <p class="sub"><b>Free Autism Pathways Premium</b>, on us. Enter your email and code below — it works on iPhone and Android.</p>
 
     <div id="error" class="msg err hide"></div>
 
@@ -65,16 +65,16 @@
       <input id="email" type="email" autocomplete="email" placeholder="you@email.com" required />
       <label for="code">Code</label>
       <input id="code" type="text" placeholder="MOMONSPECTRUM" autocapitalize="characters" required />
-      <button id="submit" type="submit">Redeem 3 months free</button>
+      <button id="submit" type="submit">Redeem my free Premium</button>
     </form>
 
-    <p class="foot">Use the same email you use (or will use) in the Autism Pathways app. No credit card — it simply ends after 3 months.</p>
+    <p class="foot">Use the same email you use (or will use) in the Autism Pathways app. No credit card, no catch.</p>
   </div>
 
   <div class="card success hide" id="success-card">
     <div class="badge">💜</div>
     <h1>You're all set!</h1>
-    <p class="sub">Your <b>3 months of Premium</b> are ready.</p>
+    <p class="sub">Your Premium is ready — <b id="done-duration">free access</b>, on us. 🎉</p>
     <ol class="steps">
       <li>Open the <b>Autism Pathways</b> app.</li>
       <li>Make sure you're signed in with <b id="done-email"></b>.</li>
@@ -109,18 +109,21 @@
       .then(function (res) {
         if (res.ok && res.d.success) {
           document.getElementById('done-email').textContent = email;
+          var m = res.d.months;
+          document.getElementById('done-duration').textContent =
+            m === 12 ? '12 months (a full year)' : m === 1 ? '1 month' : (m ? m + ' months' : 'free access');
           document.getElementById('form-card').classList.add('hide');
           document.getElementById('success-card').classList.remove('hide');
         } else {
           errBox.textContent = (res.d && res.d.error) || 'Something went wrong. Please try again.';
           errBox.classList.remove('hide');
-          btn.disabled = false; btn.textContent = 'Redeem 3 months free';
+          btn.disabled = false; btn.textContent = 'Redeem my free Premium';
         }
       })
       .catch(function () {
         errBox.textContent = 'Could not connect. Please check your internet and try again.';
         errBox.classList.remove('hide');
-        btn.disabled = false; btn.textContent = 'Redeem 3 months free';
+        btn.disabled = false; btn.textContent = 'Redeem my free Premium';
       });
     });
   </script>
