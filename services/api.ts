@@ -167,6 +167,7 @@ export async function fetchLiveProviders(
     const params = new URLSearchParams();
     if (state && state !== 'ALL') params.set('state', state);
     if (specialty && specialty !== 'All') params.set('specialty', specialty);
+    params.set('audience', 'autism'); // Autism Pathways shows autism-tagged providers
     const url = `${AP_API_BASE}/api/providers/available${params.toString() ? '?' + params.toString() : ''}`;
     const res = await fetch(url);
     if (!res.ok) return { openToConnect: [], adminApproved: [] };
