@@ -85,6 +85,7 @@ export interface ProviderProfile {
   openToConnect?: boolean;
   logoUrl?: string | null;
   verificationStatus?: string;
+  audiences?: string[]; // which apps this provider appears in: autism | disability | adult
 }
 
 export async function getProviderMe(): Promise<ProviderProfile | null> {

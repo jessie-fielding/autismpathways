@@ -8,7 +8,7 @@ const EMPTY: ProviderProfile = {
   providerName: '', practiceName: '', specialty: '', state: '', city: '', county: '',
   email: '', phone: '', website: '', bio: '', hoursText: '', agesServed: '',
   languages: [], insurances: [], acceptingNew: true, medicaidAccepted: false,
-  telehealth: false, openToConnect: false, logoUrl: null,
+  telehealth: false, openToConnect: false, logoUrl: null, audiences: ['autism'],
 };
 
 function Field({ label, value, onChange, placeholder, full, type = 'text' }: {
@@ -62,6 +62,15 @@ export default function Listing() {
   }, []);
 
   const set = (k: keyof ProviderProfile) => (v: any) => setForm((f) => ({ ...f, [k]: v }));
+
+  // Audiences are a multi-select: a provider can serve one or more apps.
+  const audOn = (a: string) => (form.audiences || []).includes(a);
+  const setAud = (a: string) => (on: boolean) => setForm((f) => ({
+    ...f,
+    audiences: on
+      ? Array.from(new Set([...(f.audiences || []), a]))
+      : (f.audiences || []).filter((x) => x !== a),
+  }));
 
   const onSave = async () => {
     setStatus(null);
@@ -154,6 +163,13 @@ export default function Listing() {
               <div className="hint">Separate with commas.</div>
             </div>
           </div>
+        </div>
+
+        <div className="section">
+          <div className="section-label">Which families do you serve?</div>
+          <Toggle title="Autism families" sub="Appears in Autism Pathways" checked={audOn('autism')} onChange={setAud('autism')} />
+          <Toggle title="Broader disability" sub="Appears in Disability Pathways" checked={audOn('disability')} onChange={setAud('disability')} />
+          <Toggle title="Adults with disabilities" sub="Appears in Adult Pathways" checked={audOn('adult')} onChange={setAud('adult')} />
         </div>
 
         <div className="section">
