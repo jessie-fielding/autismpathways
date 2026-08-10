@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useActiveChild } from '../../../services/childManager';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
+import { trackPathwayStep } from '../../../lib/analytics';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { COLORS, FONT_SIZES, RADIUS, SPACING } from '../../../lib/theme';
 
@@ -45,6 +46,7 @@ const SECTIONS = [
 ];
 
 export default function PaperworkChecklist() {
+  useEffect(() => { trackPathwayStep('medicaid_apply', 3, 'paperwork_checklist'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { key: childKey } = useActiveChild();

@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { trackPathwayStep } from '../../../lib/analytics';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { COLORS, FONT_SIZES, RADIUS, SPACING } from '../../../lib/theme';
 
@@ -48,6 +49,7 @@ const ACTION_STEPS = [
 ];
 
 export default function Step4ActionPlan() {
+  useEffect(() => { trackPathwayStep('medicaid_appeal', 4, 'action_plan'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [completed, setCompleted] = useState<Set<string>>(new Set());

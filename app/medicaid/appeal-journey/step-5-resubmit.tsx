@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { trackPathwayStep } from '../../../lib/analytics';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, KeyboardAvoidingView, Platform} from 'react-native';
 import { COLORS, FONT_SIZES, RADIUS, SPACING } from '../../../lib/theme';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 export default function Step5Resubmit() {
+  useEffect(() => { trackPathwayStep('medicaid_appeal', 5, 'resubmit'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [submitDate, setSubmitDate] = useState('');

@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { trackPathwayStep } from '../../../lib/analytics';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { COLORS, FONT_SIZES, RADIUS, SPACING } from '../../../lib/theme';
 
@@ -13,6 +14,7 @@ const CHECKLIST_ITEMS = [
 ];
 
 export default function Step2ReviewChecklist() {
+  useEffect(() => { trackPathwayStep('medicaid_appeal', 2, 'review_checklist'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [checked, setChecked] = useState<Set<string>>(new Set());

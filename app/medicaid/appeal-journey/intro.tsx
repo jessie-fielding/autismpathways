@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { trackPathwayStep } from '../../../lib/analytics';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -21,6 +23,7 @@ const styles = StyleSheet.create({
 });
 
 export default function AppealIntroScreen() {
+  useEffect(() => { trackPathwayStep('medicaid_appeal', 1, 'intro'); }, []);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   return (

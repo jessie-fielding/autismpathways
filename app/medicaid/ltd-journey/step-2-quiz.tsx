@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { trackPathwayStep } from '../../../lib/analytics';
 import {
   ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
@@ -27,6 +28,7 @@ const DIAGNOSES = [
 ];
 
 export default function Step2Quiz() {
+  useEffect(() => { trackPathwayStep('medicaid_ltd', 2, 'quiz'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [childName, setChildName] = useState('');

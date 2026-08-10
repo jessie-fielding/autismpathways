@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useEffect } from 'react';
+import { trackPathwayStep } from '../../../lib/analytics';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useMedicaidState } from '../../../lib/MedicaidStateContext';
 import { COLORS, FONT_SIZES, RADIUS, SPACING } from '../../../lib/theme';
@@ -7,6 +8,7 @@ import { PathwayDisclaimer } from '../../../components/PathwayDisclaimer';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 export default function LtdJourneyIntro() {
+  useEffect(() => { trackPathwayStep('medicaid_ltd', 1, 'intro'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { stateData } = useMedicaidState();

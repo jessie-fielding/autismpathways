@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { COLORS, SPACING, FONT_SIZES, RADIUS } from '../../lib/theme';
 import { useIsPremium } from '../../hooks/useIsPremium';
-import { logScreenView, useScreenTime } from '../../lib/analytics';
+import { trackPathwayStep, logScreenView, useScreenTime } from '../../lib/analytics';
 import {
   scheduleAdultWaitlistNudge,
   cancelAdultWaitlistNudge,
@@ -73,6 +73,7 @@ const CHECKLIST_ITEMS = [
 const URGENCY_STATES = ['Colorado', 'California', 'Texas', 'New York', 'Illinois', 'Florida', 'Ohio', 'Georgia', 'Michigan', 'New Jersey'];
 
 export default function Stage0GetOnList() {
+  useEffect(() => { trackPathwayStep('transition', 1, 'get_on_list'); }, []);
   useScreenTime('transition_stage_0');
   useEffect(() => { logScreenView('transition_stage_0'); }, []);
   const router = useRouter();

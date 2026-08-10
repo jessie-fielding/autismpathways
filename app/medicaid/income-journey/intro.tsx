@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { trackPathwayStep } from '../../../lib/analytics';
 import { useRouter } from 'expo-router';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { COLORS, FONT_SIZES, RADIUS, SPACING } from '../../../lib/theme';
@@ -5,6 +7,7 @@ import { PathwayDisclaimer } from '../../../components/PathwayDisclaimer';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 export default function IncomeJourneyIntroScreen() {
+  useEffect(() => { trackPathwayStep('medicaid_income', 1, 'intro'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
 

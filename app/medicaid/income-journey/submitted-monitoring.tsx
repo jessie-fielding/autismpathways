@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { trackPathwayStep } from '../../../lib/analytics';
 import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useMedicaidState } from '../../../lib/MedicaidStateContext';
 import { COLORS, FONT_SIZES, RADIUS, SPACING } from '../../../lib/theme';
@@ -45,6 +46,7 @@ const CHECKLIST = [
 ];
 
 export default function SubmittedMonitoring() {
+  useEffect(() => { trackPathwayStep('medicaid_income', 4, 'submitted_monitoring'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { stateData } = useMedicaidState();

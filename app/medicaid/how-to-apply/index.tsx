@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useActiveChild } from '../../../services/childManager';
 import { useRouter } from 'expo-router';
 import React, { useEffect } from 'react';
+import { trackPathwayStep } from '../../../lib/analytics';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { COLORS, FONT_SIZES, RADIUS, SPACING } from '../../../lib/theme';
 
@@ -15,6 +16,7 @@ const STEPS = [
 ];
 
 export default function HowToApplyIntro() {
+  useEffect(() => { trackPathwayStep('medicaid_apply', 1, 'start'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { key: childKey } = useActiveChild();

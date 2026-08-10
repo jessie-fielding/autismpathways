@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { trackPathwayStep } from '../../../lib/analytics';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useMedicaidState } from '../../../lib/MedicaidStateContext';
 import { COLORS, FONT_SIZES, RADIUS, SPACING } from '../../../lib/theme';
@@ -44,6 +45,7 @@ const STEPS = [
 ];
 
 export default function WorkAhead() {
+  useEffect(() => { trackPathwayStep('medicaid_income', 3, 'work_ahead'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { stateData } = useMedicaidState();

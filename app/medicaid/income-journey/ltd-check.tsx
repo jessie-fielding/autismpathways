@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { trackPathwayStep } from '../../../lib/analytics';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useMedicaidState } from '../../../lib/MedicaidStateContext';
 import { COLORS, FONT_SIZES, RADIUS, SPACING } from '../../../lib/theme';
@@ -45,6 +46,7 @@ const OPTIONS = [
 ];
 
 export default function LtdCheck() {
+  useEffect(() => { trackPathwayStep('medicaid_income', 2, 'ltd_check'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { stateData } = useMedicaidState();

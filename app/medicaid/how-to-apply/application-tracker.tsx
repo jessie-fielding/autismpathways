@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useActiveChild } from '../../../services/childManager';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
+import { trackPathwayStep } from '../../../lib/analytics';
 import {
   ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
@@ -12,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 const TRACKER_KEY = 'ap_medicaid_tracker';
 
 export default function ApplicationTracker() {
+  useEffect(() => { trackPathwayStep('medicaid_apply', 4, 'application_tracker'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { key: childKey } = useActiveChild();

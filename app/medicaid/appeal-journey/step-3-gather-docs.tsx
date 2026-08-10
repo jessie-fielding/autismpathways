@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { trackPathwayStep } from '../../../lib/analytics';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { COLORS, FONT_SIZES, RADIUS, SPACING } from '../../../lib/theme';
 
@@ -44,6 +45,7 @@ const DOC_SECTIONS = [
 ];
 
 export default function Step3GatherDocs() {
+  useEffect(() => { trackPathwayStep('medicaid_appeal', 3, 'gather_docs'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [checked, setChecked] = useState<Set<string>>(new Set());

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useActiveChild } from '../../../services/childManager';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
+import { trackPathwayStep } from '../../../lib/analytics';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { COLORS, FONT_SIZES, RADIUS, SPACING } from '../../../lib/theme';
 
@@ -61,6 +62,7 @@ const METHODS = [
 ];
 
 export default function InPersonVsPhone() {
+  useEffect(() => { trackPathwayStep('medicaid_apply', 2, 'in_person_vs_phone'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { key: childKey } = useActiveChild();

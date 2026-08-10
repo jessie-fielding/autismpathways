@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { trackPathwayStep } from '../../lib/analytics';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 
@@ -67,6 +68,7 @@ const styles = StyleSheet.create({
 });
 
 export default function Step2LTD() {
+  useEffect(() => { trackPathwayStep('waiver', 2, 'ltd_check'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
 

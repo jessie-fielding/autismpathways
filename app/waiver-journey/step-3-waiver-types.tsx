@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { trackPathwayStep } from '../../lib/analytics';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 
@@ -90,6 +91,7 @@ const styles = StyleSheet.create({
 });
 
 export default function Step3WaiverTypes() {
+  useEffect(() => { trackPathwayStep('waiver', 3, 'waiver_types'); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
