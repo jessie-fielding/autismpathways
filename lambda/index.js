@@ -48,6 +48,17 @@ const USER_POOL_ID  = 'us-east-2_cRdQiPSDK';
 const APP_CLIENT_ID = '1pude0u2krj3qbt48ij0igooeb';
 const COGNITO_ISS   = `https://cognito-idp.us-east-2.amazonaws.com/${USER_POOL_ID}`;
 
+// Pools whose access tokens this shared backend trusts. Each app has its OWN Cognito
+// pool for family auth (kept separate per security review), but they share this
+// provider/community backend. Add a pool here to let its signed-in users write.
+const TRUSTED_POOLS = [
+  { poolId: 'us-east-2_cRdQiPSDK', clientId: '1pude0u2krj3qbt48ij0igooeb' }, // Autism Pathways
+  { poolId: 'us-east-2_1RthN5Ood', clientId: '3sfhgisarr162s26rmin8m9rii' }, // Disability Pathways
+];
+const ISS_TO_POOL = {};
+TRUSTED_POOLS.forEach(p => { ISS_TO_POOL[`https://cognito-idp.us-east-2.amazonaws.com/${p.poolId}`] = p; });
+const TRUSTED_CLIENT_IDS = new Set(TRUSTED_POOLS.map(p => p.clientId));
+
 // Fast path: Cognito GetUser API. Works for password/SRP/admin-auth tokens, which carry
 // the aws.cognito.signin.user.admin scope. Rejects (so we fall back) for Hosted-UI/Google
 // tokens, which lack that scope ("Access Token does not have required scopes").
@@ -80,18 +91,18 @@ function cognitoGetUserViaApi(accessToken) {
   });
 }
 
-// Cognito JWKS (public signing keys), cached across invocations.
-let _jwks = null;
-function getJwks() {
-  if (_jwks) return Promise.resolve(_jwks);
+// Cognito JWKS (public signing keys) per issuer, cached across invocations.
+const _jwksByIss = {};
+function getJwks(iss) {
+  if (_jwksByIss[iss]) return Promise.resolve(_jwksByIss[iss]);
   return new Promise((resolve, reject) => {
-    https.get(`${COGNITO_ISS}/.well-known/jwks.json`, res => {
+    https.get(`${iss}/.well-known/jwks.json`, res => {
       let d = ''; res.on('data', c => d += c);
       res.on('end', () => {
         try {
           const map = {};
           (JSON.parse(d).keys || []).forEach(k => { map[k.kid] = k; });
-          _jwks = map; resolve(map);
+          _jwksByIss[iss] = map; resolve(map);
         } catch (e) { reject(e); }
       });
     }).on('error', reject);
@@ -107,23 +118,26 @@ async function verifyCognitoAccessToken(token) {
   const header  = JSON.parse(Buffer.from(h64, 'base64url').toString('utf8'));
   const payload = JSON.parse(Buffer.from(p64, 'base64url').toString('utf8'));
   if (header.alg !== 'RS256') throw new Error('Unexpected token algorithm');
-  const jwk = (await getJwks())[header.kid];
+  // Multi-pool: the token's issuer must be one we trust; verify against THAT pool's keys.
+  const pool = ISS_TO_POOL[payload.iss];
+  if (!pool) throw new Error('Bad issuer');
+  const jwk = (await getJwks(payload.iss))[header.kid];
   if (!jwk) throw new Error('Unknown signing key');
   const pub = crypto.createPublicKey({ key: jwk, format: 'jwk' });
   const ok  = crypto.verify('RSA-SHA256', Buffer.from(`${h64}.${p64}`), pub, Buffer.from(s64, 'base64url'));
   if (!ok) throw new Error('Bad signature');
   const now = Math.floor(Date.now() / 1000);
   if (payload.token_use !== 'access')                       throw new Error('Not an access token');
-  if (payload.iss !== COGNITO_ISS)                          throw new Error('Bad issuer');
   if (payload.exp && payload.exp < now - 5)                throw new Error('Token expired');
-  if (payload.client_id && payload.client_id !== APP_CLIENT_ID) throw new Error('Wrong client');
+  if (payload.client_id && !TRUSTED_CLIENT_IDS.has(payload.client_id)) throw new Error('Wrong client');
+  payload._poolId = pool.poolId; // so the caller can admin-lookup against the right pool
   return payload; // includes sub, username
 }
 
 // Look up a user's attributes via the admin API (no user-token scope required).
-async function adminGetUserAttrs(username) {
+async function adminGetUserAttrs(username, poolId) {
   const { AdminGetUserCommand } = require('@aws-sdk/client-cognito-identity-provider');
-  const res = await cognito.send(new AdminGetUserCommand({ UserPoolId: USER_POOL_ID, Username: username }));
+  const res = await cognito.send(new AdminGetUserCommand({ UserPoolId: poolId || USER_POOL_ID, Username: username }));
   const attrs = res.UserAttributes || [];
   const get = (n) => attrs.find(a => a.Name === n)?.Value || '';
   return { email: get('email'), givenName: get('given_name'), familyName: get('family_name') };
@@ -141,7 +155,7 @@ async function cognitoGetUser(accessToken) {
     const claims   = await verifyCognitoAccessToken(accessToken);
     const identity = claims.username || claims.sub;
     let attrs = { email: '', givenName: '', familyName: '' };
-    try { attrs = await adminGetUserAttrs(identity); }
+    try { attrs = await adminGetUserAttrs(identity, claims._poolId); }
     catch (e) { console.warn('[cognitoGetUser] adminGetUser failed for ' + identity + ': ' + (e && e.message)); }
     console.log('[cognitoGetUser] OK via JWT fallback identity=' + identity);
     return { sub: identity, email: attrs.email, givenName: attrs.givenName, familyName: attrs.familyName };
@@ -1026,7 +1040,12 @@ exports.handler = async (event) => {
     try {
       const item = await dbGet('forum_posts');
       const data = dbParse(item);
-      const posts = Array.isArray(data?.posts) ? data.posts : [];
+      let posts = Array.isArray(data?.posts) ? data.posts : [];
+      // App scoping: each app sees only its own community feed. Legacy posts with no
+      // appId are treated as Autism Pathways ('ap'); no query param defaults to 'ap'.
+      const qs = event.queryStringParameters || {};
+      const filterApp = qs.appId || 'ap';
+      posts = posts.filter(p => (p.appId || 'ap') === filterApp);
       return respond(200, { posts });
     } catch(e) {
       console.error('forum/posts GET error:', e);
@@ -1043,7 +1062,7 @@ exports.handler = async (event) => {
     try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
     let body;
     try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
-    const { title, body: postBody, anonymous, promptId } = body;
+    const { title, body: postBody, anonymous, promptId, appId } = body;
     if (!title || !postBody) return respond(400, { error: 'title and body are required.' });
     if (title.length > 200) return respond(400, { error: 'Title too long (max 200 chars).' });
     if (postBody.length > 5000) return respond(400, { error: 'Post too long (max 5000 chars).' });
@@ -1061,6 +1080,7 @@ exports.handler = async (event) => {
         authorSub: user.sub,
         authorDisplay: await communityDisplayName(user, anonymous),
         anonymous: !!anonymous,
+        appId: (appId || 'ap'), // community scoping: 'ap' | 'dp' | 'adult'
         createdAt: new Date().toISOString(),
         commentCount: 0,
         heartCount: 0
