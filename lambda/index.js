@@ -2433,8 +2433,10 @@ exports.handler = async (event) => {
     try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
     let body;
     try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
-    const { providerId, providerName, providerSpecialty, providerCounty, requesterName, shareEmail, sharePhone, requesterPhone, message, insurance, hasMedicaid, okOutOfPocket, senderEmail: clientSenderEmail } = body;
+    const { providerId, providerName, providerSpecialty, providerCounty, requesterName, shareEmail, sharePhone, requesterPhone, message, insurance, hasMedicaid, okOutOfPocket, senderEmail: clientSenderEmail, appName: clientAppName } = body;
     if (!providerId || !requesterName) return respond(400, { error: 'providerId and requesterName are required.' });
+    // Which app the family used (Autism / Disability / Adult Pathways) — brands all notifications. Defaults keep the current app unchanged.
+    const appName = (clientAppName || 'Autism Pathways').toString().slice(0, 40);
     try {
       // Store request under the provider's key so they can retrieve it
       const key = `connection_requests:provider:${providerId}`;
@@ -2461,6 +2463,7 @@ exports.handler = async (event) => {
         okOutOfPocket: okOutOfPocket === true || okOutOfPocket === 'true' ? true : okOutOfPocket === false || okOutOfPocket === 'false' ? false : null,
         message: (message || '').slice(0, 300),
         status: 'pending',
+        appName,
         createdAt: new Date().toISOString(),
       };
       data.requests.unshift(newReq);
@@ -2484,7 +2487,7 @@ exports.handler = async (event) => {
       const oop = newReq.okOutOfPocket === true ? 'Open to private pay: Yes' : newReq.okOutOfPocket === false ? 'Open to private pay: No' : 'Open to private pay: Not specified';
       const contactLine = shareEmail ? `Contact preference: Email (${newReq.senderEmail})` : sharePhone ? `Contact preference: Phone (${newReq.requesterPhone || 'not provided'})` : 'Contact preference: Neither (family will wait for provider to reach out)';
       const emailBody = [
-        `A family has sent a connection request through Autism Pathways.`,
+        `A family has sent a connection request through ${appName}.`,
         ``,
         `FAMILY INFO`,
         `Name: ${requesterName}`,
@@ -2642,6 +2645,7 @@ exports.handler = async (event) => {
       }
       if (idx === -1) return respond(404, { error: 'Request not found.' });
       const updatedReq = { ...data.requests[idx], status, respondedAt, ...(denialReason ? { denialReason } : {}) };
+      const appName = updatedReq.appName || 'Autism Pathways';
       data.requests[idx] = updatedReq;
       await dbPut(key, data);
       // Update in sender's sent list
@@ -2667,7 +2671,7 @@ exports.handler = async (event) => {
             Source: 'contact@autismpathways.app',
             Destination: { ToAddresses: [senderEmail] },
             Message: {
-              Subject: { Data: `✅ ${providerDisplay} accepted your connection request on Autism Pathways` },
+              Subject: { Data: `✅ ${providerDisplay} accepted your connection request on ${appName}` },
               Body: { Text: { Data: [
                 `Hi ${updatedReq.requesterName || 'there'},`,
                 '',
@@ -2675,7 +2679,7 @@ exports.handler = async (event) => {
                 '',
                 'Open the app and go to My Connections to see their contact details.',
                 '',
-                '— The Autism Pathways Team',
+                `— The ${appName} Team`,
               ].join('\n') } }
             }
           }));
@@ -2700,7 +2704,7 @@ exports.handler = async (event) => {
                 '',
                 'Please pick a different provider — keep browsing the directory to find a great fit.',
                 '',
-                '— The Autism Pathways Team',
+                `— The ${appName} Team`,
               ].join('\n') } }
             }
           }));
