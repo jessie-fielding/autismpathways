@@ -293,14 +293,14 @@ export default function PaywallScreen() {
             The pathways, guides, and provider directory are always free. Premium gives you the tools that save you time and keep you organised.
           </Text>
 
-          {/* Trial price pill */}
+          {/* Trial price pill — reflects the SELECTED plan so it matches the charge */}
           <View style={styles.trialPill}>
-            <Text style={styles.trialPillText}>7 days free · then {monthlyPrice ?? '$14.99'}/month</Text>
+            <Text style={styles.trialPillText}>7 days free · then {selectedPlan === 'annual' ? `${annualPrice ?? '$79.99'}/year` : `${monthlyPrice ?? '$14.99'}/month`}</Text>
           </View>
 
           <TouchableOpacity
             style={[styles.purchaseBtn, (purchasing || !iapReady) && styles.purchaseBtnDisabled]}
-            onPress={() => { setSelectedPlan('monthly'); handlePurchase(); }}
+            onPress={() => handlePurchase()}
             activeOpacity={0.85}
             disabled={purchasing || !iapReady}
           >
