@@ -32,9 +32,44 @@ export interface ScheduleRemindersParams {
   reminders: ReminderOption[];
 }
 
-// ─── Storage key ─────────────────────────────────────────────────────────────
+// ─── Storage keys ────────────────────────────────────────────────────────────
 
 const storageKey = (serviceId: string) => `ap_svc_notif_ids_${serviceId}`;
+// Records the appointment time (ms) the currently-scheduled reminders were armed
+// for, so the app-open refresh can skip services that are already up to date.
+const armedKey = (serviceId: string) => `ap_svc_notif_armed_${serviceId}`;
+// Mirror of the services tracker screen's AsyncStorage key.
+const SERVICES_STORAGE_KEY = 'ap_services_tracker_v2';
+
+// Plain (emoji-free) labels for building reminder titles. The services tracker
+// screen's SERVICE_TYPES list is the source of truth for the picker UI; these
+// mirror its labels for the "Other" fallback and notification copy.
+const SERVICE_TYPE_LABELS: Record<string, string> = {
+  ABA: 'ABA Therapy',
+  Speech: 'Speech Therapy',
+  OT: 'Occupational Therapy',
+  PT: 'Physical Therapy',
+  Feeding: 'Feeding Therapy',
+  Behavioral: 'Behavioral Support',
+  'Personal Care': 'Personal Care / PCA',
+  Respite: 'Respite Care',
+  'Social Skills': 'Social Skills Group',
+  'Music/Art': 'Music / Art Therapy',
+  Vision: 'Vision Therapy',
+};
+
+/** Build the reminder title for a service, e.g. "ABA Therapy – Bright Futures". */
+export function serviceReminderName(svc: {
+  type: string;
+  customType?: string;
+  providerName: string;
+}): string {
+  const label =
+    svc.type === 'Other' && svc.customType
+      ? svc.customType
+      : SERVICE_TYPE_LABELS[svc.type] ?? svc.type;
+  return `${label} – ${svc.providerName}`;
+}
 
 // ─── Permission helper ────────────────────────────────────────────────────────
 
@@ -144,8 +179,13 @@ export async function scheduleServiceReminders(
     }
   }
 
-  // Persist IDs for later cancellation
+  // Persist IDs for later cancellation, and record which appointment these
+  // reminders are armed for (used by refreshServiceRemindersOnAppOpen).
   await AsyncStorage.setItem(storageKey(params.serviceId), JSON.stringify(ids));
+  await AsyncStorage.setItem(
+    armedKey(params.serviceId),
+    String(appointmentDate.getTime()),
+  );
 }
 
 // ─── Cancel all reminders for a service ──────────────────────────────────────
@@ -161,6 +201,7 @@ export async function cancelServiceReminders(serviceId: string): Promise<void> {
       ),
     );
     await AsyncStorage.removeItem(storageKey(serviceId));
+    await AsyncStorage.removeItem(armedKey(serviceId));
   } catch (e) {
     console.warn('[ServiceNotifications] Failed to cancel:', e);
   }
@@ -179,8 +220,9 @@ function formatTime(date: Date): string {
 export function nextAppointmentDate(
   scheduleMode: 'weekly' | 'biweekly' | 'occasional',
   scheduleDays: number[],   // 0=Sun … 6=Sat for weekly/biweekly
-  scheduleTime: string,     // "HH:MM" 24h
+  scheduleTime: string,     // "HH:MM" 24h — legacy / same-time-for-all fallback
   occasionalDate?: string,  // "YYYY-MM-DD" for occasional
+  scheduleTimes?: Record<number, string>, // per-day "HH:MM" keyed by day-of-week
 ): Date | null {
   if (scheduleMode === 'occasional') {
     if (!occasionalDate) return null;
@@ -192,22 +234,87 @@ export function nextAppointmentDate(
 
   if (!scheduleDays.length || !scheduleTime) return null;
 
-  const [hStr, minStr] = scheduleTime.split(':');
-  const h = Number(hStr);
-  const min = Number(minStr);
   const now = new Date();
+  // Per-day times only apply when the service runs on more than one day — a
+  // single-day service always uses the global scheduleTime (mirrors the editor).
+  const usePerDay = scheduleDays.length > 1;
 
-  // Find the next occurrence among the scheduled days
+  // Find the next occurrence among the scheduled days, honoring the per-day time
+  // when one is set (multi-day services can run at a different time each day).
   for (let offset = 0; offset <= 14; offset++) {
     const candidate = new Date(now);
     candidate.setDate(now.getDate() + offset);
-    candidate.setHours(h, min, 0, 0);
-    if (
-      scheduleDays.includes(candidate.getDay()) &&
-      candidate.getTime() > now.getTime()
-    ) {
+    const dow = candidate.getDay();
+    if (!scheduleDays.includes(dow)) continue;
+    const dayTime = (usePerDay && scheduleTimes && scheduleTimes[dow]) || scheduleTime;
+    const [hStr, minStr] = dayTime.split(':');
+    candidate.setHours(Number(hStr), Number(minStr), 0, 0);
+    if (candidate.getTime() > now.getTime()) {
       return candidate;
     }
   }
   return null;
+}
+
+// ─── Re-arm reminders on app open ────────────────────────────────────────────
+
+/**
+ * Service reminders are one-shot DATE triggers pointed at the *next* appointment,
+ * so once that appointment passes nothing re-schedules the following occurrence —
+ * a recurring service would remind exactly once and then go silent until the user
+ * re-saves it. Call this on app open to recompute each active service's next
+ * appointment and re-arm its reminders.
+ *
+ * Safe to run on every foreground: scheduleServiceReminders cancels the old
+ * notifications first, and we skip any service whose reminders are already armed
+ * for its current next appointment (so the "leave" reminder's drive-time fetch
+ * doesn't re-run needlessly).
+ */
+export async function refreshServiceRemindersOnAppOpen(): Promise<void> {
+  try {
+    const raw = await AsyncStorage.getItem(SERVICES_STORAGE_KEY);
+    if (!raw) return;
+    let services: any[];
+    try {
+      services = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!Array.isArray(services)) return;
+
+    for (const svc of services) {
+      if (
+        !svc ||
+        svc.status !== 'active' ||
+        !Array.isArray(svc.reminders) ||
+        svc.reminders.length === 0
+      ) {
+        continue;
+      }
+
+      const nextDate = nextAppointmentDate(
+        svc.scheduleMode,
+        svc.scheduleDays || [],
+        svc.scheduleTime || '09:00',
+        svc.occasionalDate,
+        svc.scheduleTimes,
+      );
+      if (!nextDate) continue;
+
+      // Already armed for this exact appointment — nothing to do.
+      const armed = await AsyncStorage.getItem(armedKey(svc.id));
+      if (armed && Number(armed) === nextDate.getTime()) continue;
+
+      await scheduleServiceReminders({
+        serviceId: svc.id,
+        serviceName: serviceReminderName(svc),
+        serviceAddress: svc.address,
+        startingAddress: svc.startingAddress,
+        appointmentDate: nextDate,
+        reminders: svc.reminders,
+      });
+    }
+  } catch (e) {
+    console.warn('[ServiceNotifications] refresh on app open failed:', e);
+  }
 }

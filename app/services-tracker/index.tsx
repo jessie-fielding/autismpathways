@@ -17,6 +17,7 @@ import {
   scheduleServiceReminders,
   cancelServiceReminders,
   nextAppointmentDate,
+  serviceReminderName,
   ReminderOption,
 } from '../../lib/serviceNotifications';
 
@@ -136,6 +137,24 @@ function formatDisplayTime(time24: string): string {
   return `${h12}:${String(m).padStart(2, '0')} ${ampm}`;
 }
 
+// Resolve the display time(s) for a weekly/biweekly service. Multi-day services
+// can carry a different time per day in scheduleTimes; fall back to the legacy
+// single scheduleTime for any day without its own entry. When every day resolves
+// to the same time we show it once; otherwise we list each day with its time.
+function scheduleTimeSummary(svc: Service): string {
+  const days = svc.scheduleDays.slice().sort((a, b) => a - b);
+  // Per-day times only apply when the service runs on more than one day — a
+  // single-day service always uses the global scheduleTime (mirrors the editor,
+  // and ignores any stale per-day entry left behind when days were removed).
+  const times = days.length > 1 ? (svc.scheduleTimes ?? {}) : {};
+  const resolved = days.map((dow) => times[dow] ?? svc.scheduleTime);
+  const uniq = Array.from(new Set(resolved.filter(Boolean)));
+  if (uniq.length <= 1) return formatDisplayTime(uniq[0] ?? svc.scheduleTime);
+  return days
+    .map((dow) => `${DAY_FULL[dow]} ${formatDisplayTime(times[dow] ?? svc.scheduleTime)}`)
+    .join(' · ');
+}
+
 function formatDuration(mins: string): string {
   const n = parseInt(mins, 10);
   if (!n) return '';
@@ -253,14 +272,12 @@ export default function ServicesTrackerScreen() {
           entry.scheduleDays,
           entry.scheduleTime,
           entry.occasionalDate,
+          entry.scheduleTimes,
         );
         if (nextDate) {
-          const label = entry.type === 'Other' && entry.customType
-            ? entry.customType
-            : (typeInfo(entry.type).label.replace(/^[^\s]+ /, ''));
           await scheduleServiceReminders({
             serviceId: id,
-            serviceName: `${label} – ${entry.providerName}`,
+            serviceName: serviceReminderName(entry),
             serviceAddress: entry.address,
             startingAddress: entry.startingAddress,
             appointmentDate: nextDate,
@@ -497,7 +514,7 @@ export default function ServicesTrackerScreen() {
                     })}
                   </View>
                   <Text style={s.scheduleTime}>
-                    {formatDisplayTime(svc.scheduleTime)}
+                    {scheduleTimeSummary(svc)}
                     {svc.scheduleDuration ? ` · ${formatDuration(svc.scheduleDuration)}` : ''}
                     {svc.scheduleMode === 'biweekly' ? ' · Biweekly' : ''}
                   </Text>

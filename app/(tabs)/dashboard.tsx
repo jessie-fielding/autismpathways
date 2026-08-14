@@ -273,6 +273,7 @@ export default function DashboardScreen() {
               svc.scheduleDays || [],
               svc.scheduleTime || '09:00',
               svc.occasionalDate,
+              svc.scheduleTimes,
             );
             if (nextDate && nextDate <= thirtyDays) {
               events.push({

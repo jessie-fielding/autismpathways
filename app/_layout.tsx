@@ -13,6 +13,7 @@ import { useEffect, useRef } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 import { initAnalytics, trackAppOpened } from '../lib/analytics';
 import { refreshDailyRemindersOnAppOpen } from '../hooks/useNotifications';
+import { refreshServiceRemindersOnAppOpen } from '../lib/serviceNotifications';
 
 // Initialize Mixpanel + session replay on cold start
 initAnalytics();
@@ -39,11 +40,13 @@ export default function RootLayout() {
     // Track cold start + restore repeating reminders, then suppress today's obs nudge
     trackAppOpened('cold_start');
     refreshDailyRemindersOnAppOpen();
+    refreshServiceRemindersOnAppOpen();
     // Track foreground resume
     const sub = AppState.addEventListener('change', (nextState: AppStateStatus) => {
       if (appStateRef.current !== 'active' && nextState === 'active') {
         trackAppOpened('foreground');
         refreshDailyRemindersOnAppOpen();
+        refreshServiceRemindersOnAppOpen();
       }
       appStateRef.current = nextState;
     });
