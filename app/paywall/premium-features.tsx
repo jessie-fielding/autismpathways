@@ -160,7 +160,7 @@ const FEATURE_SECTIONS = [
 ];
 
 const FAQ = [
-  { q: "Can I try before I subscribe?", a: "Yes! Every plan starts with a 7-day free trial. Cancel anytime before it ends and you won't be charged a thing." },
+  { q: "Can I try before I subscribe?", a: "Yes! Every plan starts with a 7-day free trial, then $14.99/month or $79.99/year. Cancel anytime before it ends and you won't be charged a thing." },
   { q: "What if I can't afford it?", a: "We offer a hardship waiver for families who qualify. Tap \"Apply for Hardship Waiver\" below — no judgment, ever." },
   { q: "Can I use the app for free?", a: "Yes! Core pathways, daily observations, SOS tool, Safe Space (limited), and basic checklists are always free." },
   { q: "Does premium auto-renew?", a: "Yes, subscriptions auto-renew. You can cancel anytime in your App Store or Google Play settings." },
@@ -212,7 +212,7 @@ export default function PremiumFeaturesScreen() {
             <Text style={styles.valueHintText}>{VALUE_HINTS[hintIndex]}</Text>
           </View>
           <View style={styles.trialPill}>
-            <Text style={styles.trialPillText}>🎁 7-day free trial · Cancel anytime · No commitment</Text>
+            <Text style={styles.trialPillText}>🎁 7 days free, then $14.99/mo (or $79.99/yr) · cancel anytime</Text>
           </View>
         </View>
 
@@ -247,7 +247,7 @@ export default function PremiumFeaturesScreen() {
 
             <TouchableOpacity style={styles.sectionCta} onPress={goToPurchase} activeOpacity={0.85}>
               <Text style={styles.sectionCtaText}>Start Free Trial →</Text>
-              <Text style={styles.sectionCtaHint}>Try free for 7 days · No commitment</Text>
+              <Text style={styles.sectionCtaHint}>7 days free, then $14.99/mo (or $79.99/yr) · cancel anytime</Text>
             </TouchableOpacity>
           </View>
         ))}
@@ -289,7 +289,7 @@ export default function PremiumFeaturesScreen() {
         <View style={styles.bottomCta}>
           <TouchableOpacity style={styles.trialBtnBottom} onPress={goToPurchase} activeOpacity={0.85}>
             <Text style={styles.trialBtnText}>⭐ Start Free Trial</Text>
-            <Text style={styles.trialBtnSub}>7 days free, then $14.99/month</Text>
+            <Text style={styles.trialBtnSub}>7 days free, then $14.99/mo or $79.99/yr</Text>
           </TouchableOpacity>
           <Text style={styles.trialTerms}>
             Your 7-day free trial starts when you subscribe. If you do not cancel before it ends, it
