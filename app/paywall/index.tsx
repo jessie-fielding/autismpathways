@@ -32,9 +32,9 @@ export default function PaywallScreen() {
         <TouchableOpacity
           style={styles.supportBtn}
           activeOpacity={0.85}
-          onPress={() => Linking.openURL('https://autismpathways.app')}
+          onPress={() => Linking.openURL('https://info.autismpathways.app/donate')}
         >
-          <Text style={styles.supportText}>❤️  Learn how to support us</Text>
+          <Text style={styles.supportText}>❤️  Donate to keep it free</Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.backBtn} activeOpacity={0.7} onPress={() => router.back()}>
