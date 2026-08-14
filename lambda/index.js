@@ -54,6 +54,7 @@ const COGNITO_ISS   = `https://cognito-idp.us-east-2.amazonaws.com/${USER_POOL_I
 const TRUSTED_POOLS = [
   { poolId: 'us-east-2_cRdQiPSDK', clientId: '1pude0u2krj3qbt48ij0igooeb' }, // Autism Pathways
   { poolId: 'us-east-2_1RthN5Ood', clientId: '3sfhgisarr162s26rmin8m9rii' }, // Disability Pathways
+  { poolId: 'us-east-2_ItWbngVEk', clientId: '2ukidn15p3ou1o3ivkh0ajobib' }, // Adult Pathways
 ];
 const ISS_TO_POOL = {};
 TRUSTED_POOLS.forEach(p => { ISS_TO_POOL[`https://cognito-idp.us-east-2.amazonaws.com/${p.poolId}`] = p; });
