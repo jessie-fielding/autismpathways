@@ -30,7 +30,11 @@ const API_BASE = 'https://inu3nb5lrfvftfyiwprftqshpy0zcegu.lambda-url.us-east-2.
  * ──────────────────────────────────────────────────────────────────────────────
  */
 
-export const BETA_MODE = false; // production — real IAP required
+// FREE FOREVER (2026-08-14): Autism Pathways is now a free, nonprofit-run app.
+// Everything is unlocked for everyone. No subscription, no trial, no IAP offer.
+// Funding moves to donations + grants under Guiding Pathways Foundation.
+// (Left as a flag so entitlement plumbing stays intact if ever needed again.)
+export const BETA_MODE = true; // all features free for all users
 
 // Accounts that always get free premium access (case-insensitive match)
 const FREE_ACCESS_EMAILS: string[] = [
