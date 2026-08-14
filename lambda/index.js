@@ -127,9 +127,13 @@ async function verifyCognitoAccessToken(token) {
   const ok  = crypto.verify('RSA-SHA256', Buffer.from(`${h64}.${p64}`), pub, Buffer.from(s64, 'base64url'));
   if (!ok) throw new Error('Bad signature');
   const now = Math.floor(Date.now() / 1000);
-  if (payload.token_use !== 'access')                       throw new Error('Not an access token');
+  // Accept access tokens (client_id claim) AND id tokens (aud claim). Some apps
+  // (e.g. Disability Pathways) send id tokens; both are validly-signed pool JWTs.
+  if (payload.token_use !== 'access' && payload.token_use !== 'id') throw new Error('Unexpected token_use');
   if (payload.exp && payload.exp < now - 5)                throw new Error('Token expired');
-  if (payload.client_id && !TRUSTED_CLIENT_IDS.has(payload.client_id)) throw new Error('Wrong client');
+  const aud = Array.isArray(payload.aud) ? payload.aud[0] : payload.aud;
+  const audience = payload.client_id || aud; // access token -> client_id, id token -> aud
+  if (audience && !TRUSTED_CLIENT_IDS.has(audience)) throw new Error('Wrong client');
   payload._poolId = pool.poolId; // so the caller can admin-lookup against the right pool
   return payload; // includes sub, username
 }
@@ -152,7 +156,17 @@ async function cognitoGetUser(accessToken) {
   } catch (apiErr) {
     // Hosted-UI/Google tokens (or any GetUser failure): verify the JWT ourselves and
     // admin-lookup attributes. verify* throws on a genuinely invalid/expired token → 401.
-    const claims   = await verifyCognitoAccessToken(accessToken);
+    let claims;
+    try {
+      claims = await verifyCognitoAccessToken(accessToken);
+    } catch (verifyErr) {
+      // DIAGNOSTIC: log WHY a token was rejected — standard claims only, never the token/signature.
+      try {
+        const p = JSON.parse(Buffer.from((accessToken || '').split('.')[1] || '', 'base64url').toString('utf8'));
+        console.warn(`[AUTH-FAIL] reason="${verifyErr && verifyErr.message}" iss=${p.iss} client_id=${p.client_id} aud=${p.aud} token_use=${p.token_use} exp=${p.exp} apiErr="${apiErr && apiErr.message}"`);
+      } catch (_) { console.warn(`[AUTH-FAIL] undecodable token; verifyErr="${verifyErr && verifyErr.message}" apiErr="${apiErr && apiErr.message}"`); }
+      throw verifyErr;
+    }
     const identity = claims.username || claims.sub;
     let attrs = { email: '', givenName: '', familyName: '' };
     try { attrs = await adminGetUserAttrs(identity, claims._poolId); }
