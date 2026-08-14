@@ -60,6 +60,13 @@ const ISS_TO_POOL = {};
 TRUSTED_POOLS.forEach(p => { ISS_TO_POOL[`https://cognito-idp.us-east-2.amazonaws.com/${p.poolId}`] = p; });
 const TRUSTED_CLIENT_IDS = new Set(TRUSTED_POOLS.map(p => p.clientId));
 
+// appId -> which pool/client a native social sign-in (Apple/Google) mints the user in.
+const POOL_BY_APP = {
+  ap:    { poolId: 'us-east-2_cRdQiPSDK', clientId: '1pude0u2krj3qbt48ij0igooeb' },
+  dp:    { poolId: 'us-east-2_1RthN5Ood', clientId: '3sfhgisarr162s26rmin8m9rii' },
+  adult: { poolId: 'us-east-2_ItWbngVEk', clientId: '2ukidn15p3ou1o3ivkh0ajobib' },
+};
+
 // Fast path: Cognito GetUser API. Works for password/SRP/admin-auth tokens, which carry
 // the aws.cognito.signin.user.admin scope. Rejects (so we fall back) for Hosted-UI/Google
 // tokens, which lack that scope ("Access Token does not have required scopes").
@@ -1543,7 +1550,7 @@ exports.handler = async (event) => {
   if (path === '/api/auth/apple-exchange' && method === 'POST') {
     let body;
     try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
-    const { identityToken, email: appleEmail, firstName, lastName } = body;
+    const { identityToken, email: appleEmail, firstName, lastName, appId } = body;
     if (!identityToken) return respond(400, { error: 'identityToken is required.' });
     // Decode the Apple JWT payload (we trust Apple's token since it comes from the device)
     // For server-side verification we decode and use the sub as a stable identifier
@@ -1562,8 +1569,10 @@ exports.handler = async (event) => {
       return respond(401, { error: 'Invalid Apple identity token: ' + e.message });
     }
     const { AdminCreateUserCommand, AdminSetUserPasswordCommand, AdminInitiateAuthCommand, ListUsersCommand } = require('@aws-sdk/client-cognito-identity-provider');
-    const USER_POOL_ID = 'us-east-2_cRdQiPSDK';
-    const CLIENT_ID    = '1pude0u2krj3qbt48ij0igooeb';
+    // Native Apple sign-in lands the user in that app's OWN pool (DP/Adult/AP).
+    const _app = POOL_BY_APP[appId] || POOL_BY_APP.ap;
+    const USER_POOL_ID = _app.poolId;
+    const CLIENT_ID    = _app.clientId;
     // Cognito pool requires email as username — use resolvedEmail as the username.
     // Store the Apple sub as a custom attribute so we can still look users up by sub.
     const username = resolvedEmail;
