@@ -127,7 +127,7 @@ const PARENT_CARD_DEFS = [
     id: '9',
     emoji: '⭐',
     headline: 'Make the journey easier',
-    body: 'Everything in this app is free — that\'s a promise. But if you want tools that save you time and keep you organised, Premium has you covered.',
+    body: 'Everything in this app is free, and it always will be. Autism Pathways is becoming a nonprofit so it can stay free for every family.',
     bg: ['#EDE9FC', '#DDD5F7'] as [string, string],
     video: null,
     lottie: null,
@@ -290,12 +290,8 @@ export default function OnboardingScreen() {
 
   // Show premium modal before going straight in (for users who skip the cards)
   const completeOnboardingWithModal = async () => {
-    if (!premiumModalShown.current) {
-      premiumModalShown.current = true;
-      setShowPremiumModal(true);
-    } else {
-      await completeOnboarding();
-    }
+    // App is free now — skip the old premium upsell modal and go straight in.
+    await completeOnboarding();
   };
 
   const goNext = () => {
@@ -448,22 +444,19 @@ export default function OnboardingScreen() {
                 </View>
               ))}
             </View>
-            {/* Pricing */}
-            <Text style={{ fontSize: 13, color: '#7C6FD4', textAlign: 'center', marginBottom: 16 }}>From <Text style={{ fontWeight: '700' }}>$14.99 / month</Text> · Cancel anytime</Text>
+            {/* Free */}
+            <Text style={{ fontSize: 13, color: '#7C6FD4', textAlign: 'center', marginBottom: 16 }}>Free for every family · No subscription</Text>
             {/* CTA */}
             <TouchableOpacity
-              onPress={() => { completeOnboarding(); setTimeout(() => router.push('/paywall'), 300); }}
+              onPress={() => { completeOnboarding(); }}
               activeOpacity={0.88}
               style={{ borderRadius: 14, overflow: 'hidden', marginBottom: 12 }}
             >
               <LinearGradient colors={['#6C5CE7', '#9B8FF5']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ paddingVertical: 14, alignItems: 'center', borderRadius: 14 }}>
-                <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>View Plans →</Text>
+                <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>Get Started →</Text>
               </LinearGradient>
             </TouchableOpacity>
-            {/* Hardship */}
-            <TouchableOpacity onPress={() => { completeOnboarding(); setTimeout(() => router.push('/paywall/hardship-application' as any), 300); }} activeOpacity={0.7} style={{ marginBottom: 6 }}>
-              <Text style={{ color: '#5A4E8C', fontSize: 13, textAlign: 'center' }}>💙 Can't afford it? <Text style={{ textDecorationLine: 'underline' }}>Apply for hardship access</Text></Text>
-            </TouchableOpacity>
+            {/* app is free — no hardship pricing needed */}
             {/* Donate */}
             <TouchableOpacity onPress={() => Linking.openURL('https://info.autismpathways.app/donate')} activeOpacity={0.7} style={{ marginBottom: 8 }}>
               <Text style={{ color: '#7C6FD4', fontSize: 14, textAlign: 'center' }}>🫶 Help keep this free — <Text style={{ textDecorationLine: 'underline' }}>Donate</Text></Text>

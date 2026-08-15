@@ -400,7 +400,7 @@ export default function TransitionAIGuideScreen() {
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Transition Guide</Text>
           <View style={styles.premiumBadge}>
-            <Text style={styles.premiumBadgeText}>⭐ {isPremium ? 'Premium' : 'Free'}</Text>
+            <Text style={styles.premiumBadgeText}>⭐ {isPremium ? 'Full Access' : 'Free'}</Text>
           </View>
         </View>
 

@@ -507,8 +507,8 @@ export default function StartHereScreen() {
               </View>
 
               <View style={styles.heroBanner}>
-                <Text style={styles.label}>⭐ Unlock everything with Premium.</Text>
-                <Text style={styles.heroSubtitle}>Your free account includes the core tools. Premium adds My Contacts, Talking Points, cross-device sync, and more — for $14.99/mo.</Text>
+                <Text style={styles.label}>💜 Everything's free.</Text>
+                <Text style={styles.heroSubtitle}>Every tool is included for your family. No subscription, no cost. Autism Pathways is now a free, nonprofit-run app.</Text>
               </View>
             </View>
 

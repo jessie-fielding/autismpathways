@@ -342,7 +342,7 @@ export default function ContactsScreen() {
         </TouchableOpacity>
         <Text style={styles.headerTitle}>My Contacts</Text>
         <View style={styles.headerBadge}>
-          <Text style={styles.headerBadgeText}>{isPremium ? '⭐ Premium' : `${contacts.length}/${FREE_LIMIT} Free`}</Text>
+          <Text style={styles.headerBadgeText}>{isPremium ? '✓ Unlimited' : `${contacts.length}/${FREE_LIMIT} Free`}</Text>
         </View>
       </View>
 

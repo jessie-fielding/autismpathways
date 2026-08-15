@@ -104,7 +104,7 @@ const FREE_TIPS: Record<PathwayKey, { emoji: string; title: string; body: string
 
 const PREMIUM_UPSELL: Record<PathwayKey, { header: string; items: { emoji: string; title: string; body: string; route: string }[] }> = {
   encopresis: {
-    header: 'Premium unlocks the full bowel retraining protocol, PFPT exercises, and the Bowel Diary tracker.',
+    header: 'Also includes the full bowel retraining protocol, PFPT exercises, and the Bowel Diary tracker.',
     items: [
       { emoji: '📋', title: 'Full Bowel Retraining Schedule', body: "A day-by-day protocol for resetting your child's bowel habits after a cleanout — including timed sits, positioning, and what to watch for.", route: '/potty/tools/bowel-retraining' },
       { emoji: '🧘', title: 'Pelvic Floor PT Exercises for Kids', body: 'Adapted from pediatric PFPT resources — breathing techniques, belly massage, and positioning that help a stretched colon recover.', route: '/potty/tools/pfpt-exercises' },
@@ -112,21 +112,21 @@ const PREMIUM_UPSELL: Record<PathwayKey, { header: string; items: { emoji: strin
     ],
   },
   bodySignals: {
-    header: 'Premium unlocks interoception activities, a customizable visual schedule builder, and body signal awareness exercises.',
+    header: 'Also includes interoception activities, a customizable visual schedule builder, and body signal awareness exercises.',
     items: [
       { emoji: '🧠', title: 'Interoception Awareness Activities', body: "Adapted from Kelly Mahler's interoception curriculum — games and activities that help your child tune into their body signals over time.", route: '/potty/tools/interoception-activities' },
       { emoji: '🖼️', title: 'Visual Schedule Builder', body: 'Build a custom bathroom visual schedule for your child — choose icons, steps, and timing that match your routine.', route: '/potty/tools/visual-schedule' },
     ],
   },
   sensory: {
-    header: 'Premium unlocks a full sensory audit checklist, OT-informed desensitization sequence, and step-by-step toilet approach plan.',
+    header: 'Also includes a full sensory audit checklist, OT-informed desensitization sequence, and step-by-step toilet approach plan.',
     items: [
       { emoji: '📋', title: 'Sensory Audit Checklist', body: 'Identify every sensory trigger in your bathroom — sound, light, temperature, texture, smell — with specific modifications for each.', route: '/potty/tools/sensory-audit' },
       { emoji: '🧩', title: 'OT-Informed Desensitization Sequence', body: 'A step-by-step tolerance-building plan based on occupational therapy principles — starting from just entering the bathroom and working up to independent use.', route: '/potty/tools/desensitization' },
     ],
   },
   regression: {
-    header: 'Premium unlocks a school bathroom plan template, regression response protocol, and environment-specific strategies.',
+    header: 'Also includes a school bathroom plan template, regression response protocol, and environment-specific strategies.',
     items: [
       { emoji: '🏫', title: 'School Bathroom Plan Template', body: "A ready-to-send document you can give your child's teacher and aide — covering schedule, signals, privacy, and what to do if there's an accident at school.", route: '/potty/tools/school-bathroom-plan' },
       { emoji: '📋', title: 'Regression Response Protocol', body: 'A step-by-step guide for the first 2 weeks of a regression — what to do each day, what to avoid, and when to consider bringing in outside support.', route: '/potty/tools/regression-protocol' },

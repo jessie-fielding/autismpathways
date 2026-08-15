@@ -799,7 +799,7 @@ export default function DashboardScreen() {
         ) : (
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionLabel}>⭐ {t('PREMIUM TOOLS', 'HERRAMIENTAS PREMIUM')}</Text>
+              <Text style={styles.sectionLabel}>⭐ {t('YOUR TOOLS', 'TUS HERRAMIENTAS')}</Text>
             </View>
             <View style={styles.premiumToolsRow}>
               {[

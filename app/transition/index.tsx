@@ -81,7 +81,7 @@ const PREMIUM_TOOLS = [
     desc: 'Find your state\'s ABLE program. Save up to $18K/year without affecting SSI.',
     route: '/transition/able-account-finder',
     accent: '#059669',
-    badge: '⭐ Premium',
+    badge: '',
   },
   {
     id: 'preets',
@@ -90,7 +90,7 @@ const PREMIUM_TOOLS = [
     desc: 'Find Pre-Employment Transition Services in your state. Available at age 14.',
     route: '/transition/pre-ets-tool',
     accent: '#5B9BD5',
-    badge: '⭐ Premium',
+    badge: '',
   },
   {
     id: 'dayprograms',
@@ -99,7 +99,7 @@ const PREMIUM_TOOLS = [
     desc: 'Adult day programs with life skills, vocational training & community access.',
     route: '/transition/day-program-finder',
     accent: '#2D6A4F',
-    badge: '⭐ Premium',
+    badge: '',
   },
   {
     id: 'grouphomes',
@@ -108,7 +108,7 @@ const PREMIUM_TOOLS = [
     desc: 'State-funded group homes with waitlist status. Apply early — lists are long.',
     route: '/transition/group-home-finder',
     accent: '#4A1942',
-    badge: '⭐ Premium',
+    badge: '',
   },
   {
     id: 'jobs',
@@ -117,7 +117,7 @@ const PREMIUM_TOOLS = [
     desc: 'Supported employment, job boards, and employer programs by state.',
     route: '/transition/special-needs-jobs',
     accent: '#1E3A5F',
-    badge: '⭐ Premium',
+    badge: '',
   },
   {
     id: 'college',
@@ -126,7 +126,7 @@ const PREMIUM_TOOLS = [
     desc: 'Inclusive college programs and vocational training options by state.',
     route: '/transition/college-vocational-lookup',
     accent: '#1E3A5F',
-    badge: '⭐ Premium',
+    badge: '',
   },
   {
     id: 'apartments',
@@ -135,7 +135,7 @@ const PREMIUM_TOOLS = [
     desc: 'Supported living and affordable housing options for adults with disabilities.',
     route: '/transition/apartment-lookup',
     accent: '#1A3C34',
-    badge: '⭐ Premium',
+    badge: '',
   },
 ];
 
@@ -354,8 +354,8 @@ export default function TransitionHub() {
           <View style={styles.premiumHeader}>
             <Text style={styles.premiumHeaderEmoji}>⭐</Text>
             <View style={{ flex: 1 }}>
-              <Text style={styles.premiumHeaderTitle}>Premium Lookup Tools</Text>
-              <Text style={styles.premiumHeaderSub}>{isPremium ? 'Tap a category to expand' : '🔒 Unlock with Premium'}</Text>
+              <Text style={styles.premiumHeaderTitle}>Lookup Tools</Text>
+              <Text style={styles.premiumHeaderSub}>Tap a category to expand</Text>
             </View>
           </View>
           {TOOL_GROUPS.map((group) => (

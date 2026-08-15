@@ -112,8 +112,8 @@ export default function Index() {
             </View>
 
             <Text style={styles.footerText}>
-              Free account includes core tools.{'\n'}
-              <Text style={{ fontWeight: '700', color: COLORS.purple }}>Premium</Text> unlocks advanced features.
+              Free for every family.{'\n'}
+              <Text style={{ fontWeight: '700', color: COLORS.purple }}>Every tool included.</Text> No subscription, ever.
             </Text>
           </View>
         </ScrollView>

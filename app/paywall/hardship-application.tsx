@@ -105,9 +105,9 @@ export default function HardshipApplicationScreen() {
           <Text style={styles.successEmoji}>💜</Text>
           <Text style={styles.successTitle}>We received your application!</Text>
           <Text style={styles.successSub}>
-            We review applications within 3–5 business days. If approved, you'll receive a RevenueCat promo code at{' '}
+            Autism Pathways is now completely free for everyone, so you already have full access. Because you reached out, we would love to welcome you to our upcoming Guiding Pathways Foundation events. We will be in touch at{' '}
             <Text style={styles.successEmail}>{email}</Text>
-            {' '}that gives you access at $4.99/mo.
+            .
           </Text>
           <View style={styles.successNote}>
             <Text style={styles.successNoteText}>
@@ -133,7 +133,7 @@ export default function HardshipApplicationScreen() {
       <View style={[styles.container, { paddingTop: insets.top }]}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Text style={styles.backText}>← Premium</Text>
+            <Text style={styles.backText}>← Back</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Hardship Application</Text>
           <View style={{ width: 60 }} />

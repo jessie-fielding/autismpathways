@@ -314,7 +314,7 @@ export default function DocumentVaultScreen() {
         <Text style={styles.headerTitle}>Document Vault</Text>
         <View style={styles.headerBadge}>
           {isPremium
-            ? <Text style={styles.headerBadgeText}>⭐ Premium</Text>
+            ? <Text style={styles.headerBadgeText}>🔓 Unlocked</Text>
             : <Text style={styles.headerBadgeText}>{haveCount}/{total} Ready</Text>
           }
         </View>

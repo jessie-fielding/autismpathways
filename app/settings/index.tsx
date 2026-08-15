@@ -391,18 +391,12 @@ export default function SettingsScreen() {
         {/* Premium Banner */}
         {isPremium ? (
           <View style={styles.premiumBanner}>
-            <Text style={styles.premiumStar}>⭐</Text>
-            <Text style={styles.premiumTitle}>Premium Active</Text>
+            <Text style={styles.premiumStar}>💜</Text>
+            <Text style={styles.premiumTitle}>Everything's Free</Text>
             <Text style={styles.premiumSub}>
-              Thank you for supporting Autism Pathways. You have access to all features.
+              Autism Pathways is now a free, nonprofit-run app. Every tool is unlocked for your family.
             </Text>
             <Text style={styles.premiumCheck}>✓ All features unlocked</Text>
-            <TouchableOpacity
-              onPress={() => Linking.openURL('https://apps.apple.com/account/subscriptions')}
-              style={styles.manageSubBtn}
-            >
-              <Text style={styles.manageSubText}>Manage Subscription</Text>
-            </TouchableOpacity>
           </View>
         ) : (
           <TouchableOpacity style={[styles.premiumBanner, styles.freeBanner]} onPress={() => (trackPaywallViewed('settings'), router.push('/paywall'))} activeOpacity={0.8}>
