@@ -23,5 +23,8 @@
         "distribution": "store"
       }
     }
+  },
+  "submit": {
+    "production": {}
   }
 }
