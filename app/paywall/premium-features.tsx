@@ -44,7 +44,7 @@ export default function PremiumFeaturesScreen() {
         <TouchableOpacity
           style={styles.supportBtn}
           activeOpacity={0.85}
-          onPress={() => Linking.openURL('https://info.autismpathways.app/donate')}
+          onPress={() => Linking.openURL('https://givebutter.com/untitled-campaign-lirzg0')}
         >
           <Text style={styles.supportText}>❤️  Donate to keep it free</Text>
         </TouchableOpacity>

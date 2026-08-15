@@ -700,7 +700,7 @@ export default function SettingsScreen() {
         {/* DONATE CALLOUT — always visible */}
         <TouchableOpacity
           style={styles.donateCallout}
-          onPress={() => Linking.openURL('https://info.autismpathways.app/donate')}
+          onPress={() => Linking.openURL('https://givebutter.com/untitled-campaign-lirzg0')}
           activeOpacity={0.9}
         >
           <View style={{ flex: 1 }}>
