@@ -64,12 +64,12 @@ export default function AppealComplete() {
             <Text style={styles.outcomeTitle}>WHEN YOU GET A DECISION</Text>
             <TouchableOpacity
               style={styles.outcomeOption}
-              onPress={() => router.push('/waiver-journey/step-1-intro')}
+              onPress={() => router.push('/waiver')}
             >
               <Text style={styles.outcomeIcon}>✅</Text>
               <View style={styles.outcomeInfo}>
                 <Text style={styles.outcomeLabel}>If approved</Text>
-                <Text style={styles.outcomeDesc}>Go to the Waiver Journey to explore next steps</Text>
+                <Text style={styles.outcomeDesc}>Explore Medicaid waivers and your next steps</Text>
               </View>
               <Text style={styles.outcomeArrow}>→</Text>
             </TouchableOpacity>

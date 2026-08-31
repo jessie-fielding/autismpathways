@@ -26,7 +26,13 @@ export default function DistrictLookupScreen() {
   const [selected, setSelected] = useState<SchoolDistrictState | null>(null);
   const [expandedSection, setExpandedSection] = useState<string | null>('timelines');
 
-  const results = searchDistricts(query);
+  // Sort so an exact abbreviation match (e.g. "UT") ranks above substring hits ("ConnecticUT")
+  const q = query.trim().toLowerCase();
+  const results = [...searchDistricts(query)].sort((a, b) => {
+    const aExact = a.abbr.toLowerCase() === q ? 0 : 1;
+    const bExact = b.abbr.toLowerCase() === q ? 0 : 1;
+    return aExact - bExact;
+  });
 
   const handleSelect = useCallback((district: SchoolDistrictState) => {
     setSelected(district);
@@ -264,7 +270,8 @@ export default function DistrictLookupScreen() {
       {!query && (
         <ScrollView contentContainerStyle={s.stateGrid}>
           {US_STATES.map(abbr => {
-            const d = searchDistricts(abbr)[0];
+            // Match the exact state, not a substring hit (e.g. "UT" also matches "ConnecticUT")
+            const d = searchDistricts(abbr).find(x => x.abbr === abbr);
             if (!d) return null;
             return (
               <TouchableOpacity key={abbr} style={s.stateChip} onPress={() => handleSelect(d)}>

@@ -142,9 +142,9 @@ export default function ApplyForLtd() {
             </Text>
             <TouchableOpacity
               style={styles.waiverButton}
-              onPress={() => router.push('/waiver-journey/step-1-intro')}
+              onPress={() => router.push('/waiver')}
             >
-              <Text style={styles.waiverButtonText}>Learn about Waiver Journey →</Text>
+              <Text style={styles.waiverButtonText}>Explore Waivers →</Text>
             </TouchableOpacity>
           </View>
 

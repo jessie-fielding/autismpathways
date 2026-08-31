@@ -56,7 +56,7 @@ export default function LtdCheck() {
   const handleNext = () => {
     if (!selected) return;
     if (selected === 'approved') {
-      router.push('/waiver-journey/step-1-intro');
+      router.push('/waiver');
     } else if (selected === 'submitted') {
       router.push('/medicaid/income-journey/submitted-monitoring');
     } else {
@@ -66,7 +66,7 @@ export default function LtdCheck() {
   };
 
   const getButtonLabel = () => {
-    if (selected === 'approved') return 'Go to Waiver Journey →';
+    if (selected === 'approved') return 'Explore Waivers →';
     if (selected === 'submitted') return 'See What to Do Now →';
     if (selected === 'denied') return 'See Next Steps →';
     if (selected) return 'Start the Application →';
