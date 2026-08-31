@@ -11,11 +11,13 @@ export default function Signup() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [existing, setExisting] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    setExisting(false);
     if (password.length < 8) {
       setError('Password must be at least 8 characters.');
       return;
@@ -26,7 +28,11 @@ export default function Signup() {
       // New providers go straight to setting up their listing.
       navigate('/listing', { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create your account.');
+      const msg = err instanceof Error ? err.message : 'Could not create your account.';
+      // A shared account (they already use the family app) is not an error, it is
+      // a shortcut: they can be a family user AND a provider with one login.
+      if (/already exists/i.test(msg)) setExisting(true);
+      else setError(msg);
     } finally {
       setBusy(false);
     }
@@ -42,6 +48,26 @@ export default function Signup() {
         </div>
 
         {error && <div className="error">{error}</div>}
+
+        {existing && (
+          <div
+            style={{
+              background: '#F3EFFA', border: '1px solid #DDD6F3', borderRadius: 12,
+              padding: '14px 16px', marginBottom: 16, fontSize: 14, lineHeight: 1.5, color: '#1F1B2D',
+            }}
+          >
+            <strong>Good news, you already have an Autism Pathways account.</strong>
+            <p style={{ margin: '6px 0 0' }}>
+              You do not need a separate provider account. Just{' '}
+              <Link to="/login">sign in</Link> with this email and you can set up your provider
+              listing right here, while still using the family app with the same login.
+            </p>
+            <p style={{ margin: '8px 0 0' }}>
+              No password yet (you signed up with Google, Apple, or your phone number)?{' '}
+              <Link to="/forgot-password">Set one here</Link>.
+            </p>
+          </div>
+        )}
 
         <form onSubmit={onSubmit}>
           <div className="form-grid" style={{ marginBottom: 16 }}>

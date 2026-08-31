@@ -756,6 +756,52 @@ exports.handler = async (event) => {
     }
   }
 
+  // ── Auth: Forgot password (provider portal) — send a reset code by email ─────
+  if (path === '/api/auth/forgot-password' && method === 'POST') {
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const email = (body.email || '').trim().toLowerCase();
+    if (!email) return respond(400, { error: 'Email is required.' });
+    const { ForgotPasswordCommand } = require('@aws-sdk/client-cognito-identity-provider');
+    try {
+      await cognito.send(new ForgotPasswordCommand({ ClientId: '1pude0u2krj3qbt48ij0igooeb', Username: email }));
+    } catch(e) {
+      // Never reveal whether an account exists (avoid user enumeration). A real
+      // account still gets its code; an unknown email silently no-ops.
+      console.warn('forgot-password:', e?.name, e?.message);
+      if (e.name === 'LimitExceededException') return respond(429, { error: 'Too many attempts. Please wait a bit and try again.' });
+    }
+    return respond(200, { ok: true });
+  }
+
+  // ── Auth: Confirm forgot password — set a new password with the emailed code ─
+  if (path === '/api/auth/confirm-forgot-password' && method === 'POST') {
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const email = (body.email || '').trim().toLowerCase();
+    const code = (body.code || '').trim();
+    const password = body.password || '';
+    if (!email || !code || !password) return respond(400, { error: 'Email, code, and new password are required.' });
+    if (password.length < 8) return respond(400, { error: 'Password must be at least 8 characters.' });
+    const { ConfirmForgotPasswordCommand } = require('@aws-sdk/client-cognito-identity-provider');
+    try {
+      await cognito.send(new ConfirmForgotPasswordCommand({
+        ClientId: '1pude0u2krj3qbt48ij0igooeb',
+        Username: email,
+        ConfirmationCode: code,
+        Password: password,
+      }));
+      return respond(200, { ok: true });
+    } catch(e) {
+      console.warn('confirm-forgot-password:', e?.name, e?.message);
+      if (e.name === 'CodeMismatchException') return respond(400, { error: 'That code is not correct. Please double-check and try again.' });
+      if (e.name === 'ExpiredCodeException') return respond(400, { error: 'That code has expired. Please request a new one.' });
+      if (e.name === 'InvalidPasswordException') return respond(400, { error: 'Please use at least 8 characters with a mix of letters and numbers.' });
+      if (e.name === 'LimitExceededException') return respond(429, { error: 'Too many attempts. Please wait a bit and try again.' });
+      return respond(400, { error: 'Could not reset your password. Please request a new code and try again.' });
+    }
+  }
+
   // ── Auth: Me ─────────────────────────────────────────────────────────────────
   if (path === '/api/me' && method === 'GET') {
     const token = extractBearer(event);

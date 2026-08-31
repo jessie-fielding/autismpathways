@@ -68,7 +68,10 @@ export default function Login() {
           </button>
         </form>
 
-        <p className="muted" style={{ fontSize: 13, textAlign: 'center', marginTop: 18 }}>
+        <p className="muted" style={{ fontSize: 13, textAlign: 'center', marginTop: 14 }}>
+          <Link to="/forgot-password">Forgot your password?</Link>
+        </p>
+        <p className="muted" style={{ fontSize: 13, textAlign: 'center', marginTop: 4 }}>
           New here? <Link to="/signup">Create a provider account</Link>
         </p>
       </div>

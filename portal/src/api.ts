@@ -46,6 +46,30 @@ export async function apiSignup(
   return data;
 }
 
+export async function apiForgotPassword(email: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'Could not send a reset code. Please try again.');
+  }
+}
+
+export async function apiConfirmForgotPassword(email: string, code: string, password: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/auth/confirm-forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, code, password }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'Could not reset your password. Please try again.');
+  }
+}
+
 export async function apiGet<T = any>(path: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     headers: { Authorization: `Bearer ${getToken() || ''}` },
