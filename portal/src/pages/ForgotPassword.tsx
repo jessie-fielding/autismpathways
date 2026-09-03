@@ -112,7 +112,7 @@ export default function ForgotPassword() {
                   autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="At least 8 characters, letters and numbers"
+                  placeholder="8+ chars: upper, lower, number, symbol"
                   required
                 />
               </div>

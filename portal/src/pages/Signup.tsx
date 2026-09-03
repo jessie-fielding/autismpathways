@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { isStrongPassword, PASSWORD_HINT } from '../api';
 import BrandMark from '../components/BrandMark';
 
 export default function Signup() {
@@ -18,8 +19,8 @@ export default function Signup() {
     e.preventDefault();
     setError('');
     setExisting(false);
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
+    if (!isStrongPassword(password)) {
+      setError(`Password needs ${PASSWORD_HINT}.`);
       return;
     }
     setBusy(true);
@@ -86,7 +87,7 @@ export default function Signup() {
           </div>
           <div className="field">
             <label htmlFor="password">Password</label>
-            <input id="password" className="input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" required />
+            <input id="password" className="input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="8+ chars: upper, lower, number, symbol" required />
           </div>
           <button className="btn" type="submit" disabled={busy || !email || !password}>
             {busy ? 'Creating your account…' : 'Create account'}

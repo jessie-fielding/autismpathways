@@ -725,8 +725,9 @@ exports.handler = async (event) => {
     const lastName = (body.lastName || '').trim();
     if (!email || !password) return respond(400, { error: 'Email and password are required.' });
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return respond(400, { error: 'Please enter a valid email address.' });
-    if (password.length < 8) return respond(400, { error: 'Password must be at least 8 characters.' });
-    const { AdminCreateUserCommand, AdminSetUserPasswordCommand, ListUsersCommand } = require('@aws-sdk/client-cognito-identity-provider');
+    const pwOk = password.length >= 8 && /[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password);
+    if (!pwOk) return respond(400, { error: 'Password must be at least 8 characters and include an uppercase letter, a lowercase letter, a number, and a symbol.' });
+    const { AdminCreateUserCommand, AdminSetUserPasswordCommand, AdminDeleteUserCommand, ListUsersCommand } = require('@aws-sdk/client-cognito-identity-provider');
     try {
       const listRes = await cognito.send(new ListUsersCommand({ UserPoolId: USER_POOL_ID, Filter: `email = "${email}"` }));
       if ((listRes.Users || []).length > 0) return respond(409, { error: 'An account with this email already exists. Please sign in.' });
@@ -737,7 +738,13 @@ exports.handler = async (event) => {
       if (firstName) userAttrs.push({ Name: 'given_name', Value: firstName });
       if (lastName)  userAttrs.push({ Name: 'family_name', Value: lastName });
       await cognito.send(new AdminCreateUserCommand({ UserPoolId: USER_POOL_ID, Username: email, UserAttributes: userAttrs, MessageAction: 'SUPPRESS' }));
-      await cognito.send(new AdminSetUserPasswordCommand({ UserPoolId: USER_POOL_ID, Username: email, Password: password, Permanent: true }));
+      try {
+        await cognito.send(new AdminSetUserPasswordCommand({ UserPoolId: USER_POOL_ID, Username: email, Password: password, Permanent: true }));
+      } catch (pwErr) {
+        // Never leave an orphaned FORCE_CHANGE_PASSWORD account behind if the password is rejected
+        try { await cognito.send(new AdminDeleteUserCommand({ UserPoolId: USER_POOL_ID, Username: email })); } catch (_) {}
+        throw pwErr;
+      }
       const authRes = await cognito.send(new InitiateAuthCommand({
         ClientId: APP_CLIENT_ID,
         AuthFlow: 'USER_PASSWORD_AUTH',
@@ -750,7 +757,7 @@ exports.handler = async (event) => {
       });
     } catch(e) {
       console.error('signup error:', e?.name, e?.message);
-      if (e.name === 'InvalidPasswordException') return respond(400, { error: 'Please use at least 8 characters with a mix of letters and numbers.' });
+      if (e.name === 'InvalidPasswordException') return respond(400, { error: 'Password must be at least 8 characters and include an uppercase letter, a lowercase letter, a number, and a symbol.' });
       if (e.name === 'UsernameExistsException') return respond(409, { error: 'An account with this email already exists. Please sign in.' });
       return respond(500, { error: 'Could not create your account. Please try again.' });
     }
@@ -799,6 +806,31 @@ exports.handler = async (event) => {
       if (e.name === 'InvalidPasswordException') return respond(400, { error: 'Please use at least 8 characters with a mix of letters and numbers.' });
       if (e.name === 'LimitExceededException') return respond(429, { error: 'Too many attempts. Please wait a bit and try again.' });
       return respond(400, { error: 'Could not reset your password. Please request a new code and try again.' });
+    }
+  }
+
+  // ── Auth: Change password (signed-in provider, no email needed) ──────────────
+  if (path === '/api/auth/change-password' && method === 'POST') {
+    const auth = event.headers?.authorization || event.headers?.Authorization || '';
+    const accessToken = auth.replace(/^Bearer\s+/i, '').trim();
+    if (!accessToken) return respond(401, { error: 'Please sign in again.' });
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const oldPassword = body.oldPassword || '';
+    const newPassword = body.newPassword || '';
+    if (!oldPassword || !newPassword) return respond(400, { error: 'Your current and new password are both required.' });
+    const pwOk = newPassword.length >= 8 && /[A-Z]/.test(newPassword) && /[a-z]/.test(newPassword) && /[0-9]/.test(newPassword) && /[^A-Za-z0-9]/.test(newPassword);
+    if (!pwOk) return respond(400, { error: 'New password must be at least 8 characters and include an uppercase letter, a lowercase letter, a number, and a symbol.' });
+    const { ChangePasswordCommand } = require('@aws-sdk/client-cognito-identity-provider');
+    try {
+      await cognito.send(new ChangePasswordCommand({ AccessToken: accessToken, PreviousPassword: oldPassword, ProposedPassword: newPassword }));
+      return respond(200, { ok: true });
+    } catch(e) {
+      console.warn('change-password:', e?.name, e?.message);
+      if (e.name === 'NotAuthorizedException') return respond(400, { error: 'Your current password is not correct.' });
+      if (e.name === 'InvalidPasswordException') return respond(400, { error: 'New password must include an uppercase letter, a lowercase letter, a number, and a symbol.' });
+      if (e.name === 'LimitExceededException') return respond(429, { error: 'Too many attempts. Please wait a bit and try again.' });
+      return respond(400, { error: 'Could not change your password. Please try again.' });
     }
   }
 

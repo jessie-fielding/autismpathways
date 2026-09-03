@@ -24,6 +24,7 @@ export default function Dashboard() {
         </div>
         <div className="topbar-user">
           <span>{user?.email}</span>
+          <button className="link-btn" onClick={() => navigate('/change-password')}>Change password</button>
           <button className="link-btn" onClick={logout}>Sign out</button>
         </div>
       </header>

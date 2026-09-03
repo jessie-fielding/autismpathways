@@ -70,6 +70,24 @@ export async function apiConfirmForgotPassword(email: string, code: string, pass
   }
 }
 
+export async function apiChangePassword(oldPassword: string, newPassword: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/auth/change-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken() || ''}` },
+    body: JSON.stringify({ oldPassword, newPassword }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'Could not change your password. Please try again.');
+  }
+}
+
+// Password rule shown to users, matches the Cognito pool policy exactly.
+export const PASSWORD_HINT = '8+ characters with an uppercase letter, a lowercase letter, a number, and a symbol';
+export function isStrongPassword(pw: string): boolean {
+  return pw.length >= 8 && /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /[0-9]/.test(pw) && /[^A-Za-z0-9]/.test(pw);
+}
+
 export async function apiGet<T = any>(path: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     headers: { Authorization: `Bearer ${getToken() || ''}` },

@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './auth';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
 import ForgotPassword from './pages/ForgotPassword';
+import ChangePassword from './pages/ChangePassword';
 import Dashboard from './pages/Dashboard';
 import Listing from './pages/Listing';
 import Requests from './pages/Requests';
@@ -23,6 +24,14 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route
+          path="/change-password"
+          element={
+            <Protected>
+              <ChangePassword />
+            </Protected>
+          }
+        />
         <Route
           path="/"
           element={
