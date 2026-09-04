@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { apiLogin, apiSignup, getMe, setToken, clearToken, getToken, type Me } from './api';
+import { apiLogin, apiSignup, getMe, setToken, setRefreshToken, clearSession, getToken, type Me } from './api';
 import { track, identifyProvider } from './analytics';
 
 interface AuthContextValue {
@@ -25,13 +25,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     getMe()
       .then((me) => { setUser(me); identifyProvider(me.email); })
-      .catch(() => clearToken())
+      .catch(() => clearSession())
       .finally(() => setLoading(false));
   }, []);
 
   const login = async (email: string, password: string) => {
-    const { token } = await apiLogin(email, password);
+    const { token, refreshToken } = await apiLogin(email, password);
     setToken(token);
+    if (refreshToken) setRefreshToken(refreshToken);
     const me = await getMe();
     setUser(me);
     identifyProvider(me.email);
@@ -39,8 +40,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signup = async (email: string, password: string, firstName: string, lastName: string) => {
-    const { token } = await apiSignup(email, password, firstName, lastName);
+    const { token, refreshToken } = await apiSignup(email, password, firstName, lastName);
     setToken(token);
+    if (refreshToken) setRefreshToken(refreshToken);
     const me = await getMe();
     setUser(me);
     identifyProvider(me.email);
@@ -48,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
-    clearToken();
+    clearSession();
     setUser(null);
   };
 

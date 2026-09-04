@@ -715,6 +715,28 @@ exports.handler = async (event) => {
     }
   }
 
+  // ── Auth: Refresh access token (keeps provider portal sessions alive) ────────
+  if (path === '/api/auth/refresh' && method === 'POST') {
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const refreshToken = body.refreshToken || '';
+    if (!refreshToken) return respond(400, { error: 'Missing refresh token.' });
+    try {
+      const result = await cognito.send(new InitiateAuthCommand({
+        ClientId: '1pude0u2krj3qbt48ij0igooeb',
+        AuthFlow: 'REFRESH_TOKEN_AUTH',
+        AuthParameters: { REFRESH_TOKEN: refreshToken },
+      }));
+      return respond(200, {
+        token: result.AuthenticationResult.AccessToken,
+        idToken: result.AuthenticationResult.IdToken,
+      });
+    } catch(e) {
+      console.warn('refresh:', e?.name, e?.message);
+      return respond(401, { error: 'Session expired. Please sign in again.' });
+    }
+  }
+
   // ── Auth: Sign up (email + password) — used by the provider web portal ────────
   if (path === '/api/auth/signup' && method === 'POST') {
     let body;
