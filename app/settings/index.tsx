@@ -5,7 +5,8 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { deleteCloudBackup, scheduleBackup } from '../../services/cloudSync';
-import { ConsentPurpose, CONSENT_COPY, getConsent, setConsent, isBackupEnabled } from '../../lib/consent';
+import { ConsentPurpose, CONSENT_COPY, getConsent, setConsent, isBackupEnabled, setEmailTopics } from '../../lib/consent';
+import EmailUpdatesSheet from '../../components/EmailUpdatesSheet';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
@@ -18,7 +19,7 @@ import { clearCredentials } from '../../services/secureCredentials';
 import { loadChildren, saveChildren, getActiveChildId, type ChildProfile } from '../../services/childManager';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {trackPaywallViewed, trackSettingsOpened, logScreenView, useScreenTime} from '../../lib/analytics';
+import {trackPaywallViewed, trackSettingsOpened, trackEmailConsentAnswered, logScreenView, useScreenTime} from '../../lib/analytics';
 // All AsyncStorage keys used across the app
 const ALL_DATA_KEYS = [
   'ap_profile',
@@ -91,6 +92,7 @@ export default function SettingsScreen() {
     safe_space: false,
     provider_connection: false,
     cloud_backup: true,
+    email_updates: false,
   });
   const [deleting, setDeleting] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
@@ -131,12 +133,13 @@ export default function SettingsScreen() {
 
       // Load consent choices (blocking purposes default off until asked;
       // cloud backup defaults on).
-      const [ocrC, aiC, ssC, pcC, backupOn] = await Promise.all([
+      const [ocrC, aiC, ssC, pcC, backupOn, emailC] = await Promise.all([
         getConsent('ocr'),
         getConsent('ai_translator'),
         getConsent('safe_space'),
         getConsent('provider_connection'),
         isBackupEnabled(),
+        getConsent('email_updates'),
       ]);
       setConsents({
         ocr: ocrC === true,
@@ -144,6 +147,7 @@ export default function SettingsScreen() {
         safe_space: ssC === true,
         provider_connection: pcC === true,
         cloud_backup: backupOn,
+        email_updates: emailC === true,
       });
     } catch (e) {
       console.log('Settings load error', e);
@@ -156,6 +160,18 @@ export default function SettingsScreen() {
     await AsyncStorage.setItem(key, String(value));
     // Re-schedule notifications based on new settings
     scheduleAll(newNotifs as NotifSettings);
+  };
+
+  // Email updates open the full sheet when turning ON (we need an address and
+  // topics, and consent has to be specific about what we'll send). Turning OFF is
+  // immediate and also clears the stored topics — nothing left behind.
+  const [emailSheet, setEmailSheet] = useState(false);
+  const toggleEmailUpdates = async (value: boolean) => {
+    if (value) { setEmailSheet(true); return; }
+    setConsents((prev) => ({ ...prev, email_updates: false }));
+    await setConsent('email_updates', false);
+    await setEmailTopics([]);
+    trackEmailConsentAnswered(false, 'settings');
   };
 
   const toggleConsent = async (p: ConsentPurpose, value: boolean) => {
@@ -532,6 +548,15 @@ export default function SettingsScreen() {
         <Text style={styles.sectionLabel}>PRIVACY & CONSENT</Text>
         <View style={styles.card}>
           <Row
+            icon="✉️"
+            title={CONSENT_COPY.email_updates.settingsLabel}
+            subtitle={CONSENT_COPY.email_updates.settingsDesc}
+            isSwitch
+            value={consents.email_updates}
+            onPress={((v: boolean) => toggleEmailUpdates(v)) as any}
+          />
+          <View style={styles.divider} />
+          <Row
             icon="☁️"
             title={CONSENT_COPY.cloud_backup.settingsLabel}
             subtitle={CONSENT_COPY.cloud_backup.settingsDesc}
@@ -747,6 +772,15 @@ export default function SettingsScreen() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      <EmailUpdatesSheet
+        visible={emailSheet}
+        source="settings"
+        onClose={(granted) => {
+          setEmailSheet(false);
+          setConsents((prev) => ({ ...prev, email_updates: granted }));
+        }}
+      />
     </View>
   );
 }

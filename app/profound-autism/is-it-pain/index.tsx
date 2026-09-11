@@ -3,7 +3,7 @@
  * 6 sections: Dental, GI, Ear/Sinus, Sleep, Skin, Medications.
  * Based on Dr. Bilder's Sources of Distress framework.
  */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -14,7 +14,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, FONT_SIZES, RADIUS, SHADOWS, SPACING } from '../../../lib/theme';
-import { logEvent, logScreenView } from '../../../lib/analytics';
+import { logEvent, logScreenView, trackIsItPainCompleted } from '../../../lib/analytics';
 import { PathwayDisclaimer } from '../../../components/PathwayDisclaimer';
 
 interface CheckItem {
@@ -115,6 +115,15 @@ export default function IsItPain() {
   useEffect(() => {
     logScreenView('is_it_pain');
     logEvent('tool_opened', { tool: 'Is It Pain' });
+  }, []);
+
+  // The outcome of this checklist is how many symptoms a family ended up flagging,
+  // which is only known when they leave. A ref keeps the cleanup from closing over
+  // a stale `checked` while still firing exactly once, on unmount.
+  const flaggedRef = useRef(0);
+  flaggedRef.current = Object.values(checked).filter(Boolean).length;
+  useEffect(() => () => {
+    if (flaggedRef.current > 0) trackIsItPainCompleted(flaggedRef.current);
   }, []);
 
   const toggleItem = (id: string) => {

@@ -20,7 +20,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
 import { useChildChanged } from '../../hooks/useChildChanged';
 import { lambdaFetch } from '../../services/useAuth';
-import { trackSafeSpaceOpened, logScreenView, useScreenTime } from '../../lib/analytics';
+import { trackSafeSpaceOpened, trackSafeSpacePostCreated, logScreenView, useScreenTime } from '../../lib/analytics';
 import { useConsent } from '../../components/ConsentProvider';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -284,6 +284,7 @@ export default function SafeSpaceScreen() {
         body: JSON.stringify({ title: entry.title || 'Untitled', body: entry.body, anonymous }),
       });
       if (res.ok) {
+        trackSafeSpacePostCreated(anonymous, 'journal');
         showToast(anonymous ? 'Shared anonymously 🌸' : 'Shared with the community 🌸');
         setShareEntry(null);
       } else {

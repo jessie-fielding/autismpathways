@@ -9,7 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { COLORS, SPACING, FONT_SIZES, RADIUS, SHADOWS } from '../../lib/theme';
 import { PROVIDERS, MEDICAL_PROVIDERS, Provider } from '../../lib/providerData';
 import { useIsPremium } from '../../hooks/useIsPremium';
-import { trackPaywallViewed } from '../../lib/analytics';
+import { trackPaywallViewed, trackProviderProfileViewed, logScreenView, useScreenTime } from '../../lib/analytics';
 import { fetchLiveProviders } from '../../services/api';
 const ALL_PROVIDERS_DETAIL = [...PROVIDERS, ...MEDICAL_PROVIDERS];
 
@@ -64,6 +64,15 @@ export default function ProviderDetailScreen() {
   const { isPremium } = useIsPremium();
 
   const provider: Provider | undefined = ALL_PROVIDERS_DETAIL.find(p => p.id === id);
+
+  // Reaching a profile is the step the directory funnel was missing: opened ->
+  // searched -> profile viewed -> contacted. Sends the provider name (a business,
+  // not a person) so the listings families actually want can be identified.
+  useEffect(() => {
+    logScreenView('provider_detail');
+    if (provider) trackProviderProfileViewed(provider.name);
+  }, [provider?.id]);
+  useScreenTime('provider_detail');
 
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loadingReviews, setLoadingReviews] = useState(false);

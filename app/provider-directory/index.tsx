@@ -11,7 +11,7 @@ import { PROVIDERS, MEDICAL_PROVIDERS, Provider } from '../../lib/providerData';
 import { fetchLiveProviders, LiveProvider, LiveProvidersResponse } from '../../services/api';
 import { useIsPremium } from '../../hooks/useIsPremium';
 import NearMeButton from '../../components/NearMeButton';
-import {trackPaywallViewed, trackProviderDirectoryOpened, logScreenView, useScreenTime} from '../../lib/analytics';
+import {trackPaywallViewed, trackProviderDirectoryOpened, trackProviderDirectorySearched, trackProviderSearchNoResults, logScreenView, useScreenTime} from '../../lib/analytics';
 
 const US_STATES = [
   { code: 'ALL', name: 'All States' },
@@ -352,6 +352,19 @@ export default function ProviderDirectoryScreen() {
 
   // Total results including live/admin providers (for empty state check)
   const totalResults = filtered.length + filteredLiveProviders.length + filteredAdminProviders.length;
+
+  // Debounced so a search is counted once when the family stops typing, not once
+  // per keystroke. Zero-result searches additionally record the query, because
+  // that is the list of providers we are being asked for and do not have.
+  useEffect(() => {
+    const q = searchText.trim();
+    if (q.length < 3) return;
+    const t = setTimeout(() => {
+      trackProviderDirectorySearched(q.length, totalResults > 0);
+      if (totalResults === 0) trackProviderSearchNoResults(q);
+    }, 900);
+    return () => clearTimeout(t);
+  }, [searchText, totalResults]);
 
   return (
     <View style={styles.container}>

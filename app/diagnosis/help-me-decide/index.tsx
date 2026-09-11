@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { trackPathwayStep } from '../../../lib/analytics';
+import { trackPathwayBranch } from '../../../lib/analytics';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -50,7 +50,9 @@ const QUESTIONS = [
 ];
 
 export default function HelpMeDecideScreen() {
-  useEffect(() => { trackPathwayStep('diagnosis', 3, 'help_me_decide'); }, []);
+  // Optional detour off eval-type (spine step 3), not a spine step of its own —
+  // it previously reported step 3 as well, which merged two stages in the funnel.
+  useEffect(() => { trackPathwayBranch('diagnosis', 'help_me_decide', 3); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [currentQ, setCurrentQ] = useState(0);

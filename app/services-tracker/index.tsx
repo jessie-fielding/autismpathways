@@ -12,7 +12,7 @@ import { useChildChanged } from '../../hooks/useChildChanged';
 import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
 import CityCountyAutocomplete from '../../components/CityCountyAutocomplete';
 import { useIsPremium } from '../../hooks/useIsPremium';
-import { trackPaywallViewed, trackServicesTrackerOpened, logScreenView, useScreenTime} from '../../lib/analytics';
+import { trackPaywallViewed, trackServicesTrackerOpened, trackServiceAdded, trackServiceEdited, trackServiceLimitReached, logScreenView, useScreenTime} from '../../lib/analytics';
 import {
   scheduleServiceReminders,
   cancelServiceReminders,
@@ -217,6 +217,9 @@ export default function ServicesTrackerScreen() {
   // ── Open/close modal ──
   const openAdd = () => {
     if (!isPremium && services.length >= FREE_SERVICES) {
+      // Separate from the paywall view: this says the free cap is what stopped them,
+      // which is the number that tells us whether 3 is the right limit.
+      trackServiceLimitReached();
       (trackPaywallViewed('services_tracker'), router.push('/paywall' as any));
       return;
     }
@@ -286,6 +289,14 @@ export default function ServicesTrackerScreen() {
         }
       } else {
         await cancelServiceReminders(id);
+      }
+
+      // Open-to-add is the ratio that says whether this tool is working. Adds and
+      // edits are counted separately: a repeat edit is the real retention signal.
+      if (editingId) {
+        trackServiceEdited();
+      } else {
+        trackServiceAdded(entry.type === 'Other' && entry.customType ? 'Other' : entry.type);
       }
 
       setModalVisible(false);

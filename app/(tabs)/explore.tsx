@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router';
 import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { trackToolTapped } from '../../lib/analytics';
 // ── WordPress API ────────────────────────────────────────────────────────────
 const WP_API   = 'https://info.autismpathways.app/wp-json/wp/v2';
 const PER_PAGE = 10;
@@ -380,7 +381,13 @@ export default function LearningScreen() {
               <TouchableOpacity
                 key={tool.title}
                 style={[styles.toolTile, { backgroundColor: tool.bg, borderColor: tool.border }]}
-                onPress={() => router.push(tool.route as any)}
+                onPress={() => {
+                  // What people REACH for from the tools grid. Paired against each
+                  // tool's own opened event, the gap is the tools that get tapped
+                  // but never load — or get tapped and immediately abandoned.
+                  trackToolTapped(tool.title);
+                  router.push(tool.route as any);
+                }}
                 activeOpacity={0.8}
               >
                 <Text style={styles.toolTileIcon}>{tool.icon}</Text>

@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
 import { lambdaFetch } from '../../services/useAuth';
-import { logScreenView, useScreenTime } from '../../lib/analytics';
+import { logScreenView, useScreenTime, trackSafeSpacePostCreated, trackSafeSpaceCommentAdded } from '../../lib/analytics';
 import { useConsent } from '../../components/ConsentProvider';
 
 const API_BASE = 'https://inu3nb5lrfvftfyiwprftqshpy0zcegu.lambda-url.us-east-2.on.aws';
@@ -156,6 +156,7 @@ export default function PromptThreadScreen() {
       });
       if (res.ok) {
         const data = await res.json();
+        trackSafeSpacePostCreated(draftAnon, 'prompt');
         if (data.post) setResponses(prev => [data.post, ...prev]);
         setDraft('');
         setDraftAnon(false);
@@ -188,6 +189,7 @@ export default function PromptThreadScreen() {
       });
       if (res.ok) {
         const data = await res.json();
+        trackSafeSpaceCommentAdded(!!replyAnon[postId], 'prompt');
         if (data.comment) {
           setRepliesByPost(prev => ({ ...prev, [postId]: [...(prev[postId] || []), data.comment] }));
           setResponses(prev => prev.map(p => p.id === postId ? { ...p, commentCount: p.commentCount + 1 } : p));

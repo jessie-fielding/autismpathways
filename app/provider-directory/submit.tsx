@@ -6,6 +6,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { COLORS, SPACING, FONT_SIZES, RADIUS, SHADOWS } from '../../lib/theme';
+import { trackProviderSubmitted } from '../../lib/analytics';
 
 const API_BASE = 'https://inu3nb5lrfvftfyiwprftqshpy0zcegu.lambda-url.us-east-2.on.aws';
 
@@ -75,6 +76,7 @@ export default function SubmitProviderScreen() {
         throw new Error(err.error || 'Server error');
       }
 
+      trackProviderSubmitted();
       setSubmitted(true);
     } catch {
       Alert.alert('Submission Failed', 'Please check your connection and try again.');

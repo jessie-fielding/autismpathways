@@ -9,7 +9,7 @@
  *  - Report on comments
  *  - Anonymous or named posting
  */
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   TextInput, ActivityIndicator, Alert, KeyboardAvoidingView, Platform,
@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
 import type { ForumPost } from './community';
+import { trackSafeSpacePostViewed, trackSafeSpaceCommentAdded, logScreenView, useScreenTime } from '../../lib/analytics';
 
 import { lambdaFetch, getValidToken as getToken } from '../../services/useAuth';
 import { AP_API_BASE } from '../../services/api';
@@ -73,6 +74,11 @@ export default function PostDetailScreen() {
     toastTimer.current = setTimeout(() => setToast(''), 2400);
   };
 
+  // Mount only — loadData runs on every focus, and re-counting a read each time
+  // the user backs out of a reply would inflate the view step of the funnel.
+  useEffect(() => { logScreenView('safe_space_post_detail'); trackSafeSpacePostViewed(); }, []);
+  useScreenTime('safe_space_post_detail');
+
   const loadData = useCallback(async () => {
     if (!postId) return;
     setLoading(true);
@@ -119,6 +125,7 @@ export default function PostDetailScreen() {
       });
       if (res.ok) {
         const data = await res.json();
+        trackSafeSpaceCommentAdded(anonymous, 'post_detail');
         setComments(prev => [...prev, data.comment]);
         setCommentText('');
         setReplyTo(null);

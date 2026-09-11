@@ -206,9 +206,24 @@ export const trackPathwayStepCompleted = (pathway: string, step: number) =>
  * Fires when a family REACHES a step in a pathway (on screen mount). This is the
  * one to build funnels on: pick event `pathway_step`, filter by `pathway`, and
  * order by `step` (or `step_name`) to see exactly where people drop off.
+ *
+ * IMPORTANT: only the linear SPINE of a pathway gets a `pathway_step`. Every step
+ * number must be unique within a pathway or the Mixpanel funnel silently merges
+ * two stages into one bar. Optional detours off the spine use trackPathwayBranch.
  */
 export const trackPathwayStep = (pathway: string, step: number, stepName: string) =>
   logEvent('pathway_step', { pathway, step, step_name: stepName });
+
+/**
+ * Fires when a family takes an OPTIONAL detour off the pathway spine — a decision
+ * aid, an explainer, a "help me choose" screen they can skip entirely.
+ *
+ * Kept as its own event so branches never occupy a spine step number. To see how
+ * many families needed the detour, compare `pathway_branch` counts against the
+ * `pathway_step` at `from_step`.
+ */
+export const trackPathwayBranch = (pathway: string, branch: string, fromStep: number) =>
+  logEvent('pathway_branch', { pathway, branch, from_step: fromStep });
 
 /** User opens the waiver utilization hub */
 export const trackWaiverUtilizationOpened = () =>
@@ -262,6 +277,19 @@ export const trackChildProfileAdded = () =>
 export const trackLanguageSwitched = (language: 'en' | 'es') =>
   logEvent('language_switched', { language });
 
+// ── Email updates consent ─────────────────────────────────────────────────────
+// Records the DECISION only. Never the email address, and never the topics tied
+// to a person — topic interests are a stated preference, not a health inference,
+// but they still belong in the mailing list rather than in analytics.
+
+/** User answered the "updates by email?" ask. */
+export const trackEmailConsentAnswered = (granted: boolean, source: 'onboarding' | 'settings' | 'prompt') =>
+  logEvent('email_consent_answered', { granted, source });
+
+/** How many topics a user selected — not which ones. */
+export const trackEmailTopicsChosen = (count: number) =>
+  logEvent('email_topics_chosen', { count });
+
 // ── AI Chat ───────────────────────────────────────────────────────────────────
 
 /** User opens the AI chat */
@@ -298,17 +326,24 @@ export const trackObservationLogged = () =>
 export const trackSafeSpaceOpened = () =>
   logEvent('safe_space_opened');
 
-/** User creates a post in Safe Space */
-export const trackSafeSpacePostCreated = () =>
-  logEvent('safe_space_post_created');
+// Safe Space is a community where families may post anonymously. These events
+// deliberately carry NO post id and NO post content: recording "this user read
+// that specific post" would re-link an identified account to community activity
+// in Mixpanel, which is exactly the anonymity we promise not to undo. Counts and
+// modes are enough to build the funnel:
+//   safe_space_opened -> post_viewed -> comment_added -> post_created
 
-/** User views a post in Safe Space */
-export const trackSafeSpacePostViewed = (postId: string) =>
-  logEvent('safe_space_post_viewed', { post_id: postId });
+/** User shares a post to the community. `via` distinguishes journal vs prompt thread. */
+export const trackSafeSpacePostCreated = (anonymous: boolean, via: 'journal' | 'prompt') =>
+  logEvent('safe_space_post_created', { anonymous, via });
 
-/** User adds a comment in Safe Space */
-export const trackSafeSpaceCommentAdded = () =>
-  logEvent('safe_space_comment_added');
+/** User opens a post to read it. No post id — see note above. */
+export const trackSafeSpacePostViewed = () =>
+  logEvent('safe_space_post_viewed');
+
+/** User adds a comment or reply in Safe Space. */
+export const trackSafeSpaceCommentAdded = (anonymous: boolean, via: 'post_detail' | 'prompt') =>
+  logEvent('safe_space_comment_added', { anonymous, via });
 
 /** User opens Provider Translator */
 export const trackProviderTranslatorOpened = () =>
@@ -322,9 +357,22 @@ export const trackProviderTranslatorUsed = (mode: 'translate' | 'decode') =>
 export const trackProviderDirectoryOpened = () =>
   logEvent('provider_directory_opened');
 
-/** User searches the provider directory */
-export const trackProviderDirectorySearched = (query: string) =>
-  logEvent('provider_directory_searched', { query });
+/**
+ * User searches the provider directory. Sends the SHAPE of the search, not the
+ * text — a directory query ("ABA near me") is a health-adjacent inference about a
+ * child once it is attached to an identified account, and we do not need the text
+ * to know how much searching is happening.
+ */
+export const trackProviderDirectorySearched = (length: number, hasResults: boolean) =>
+  logEvent('provider_directory_searched', { length, has_results: hasResults });
+
+/**
+ * A search that returned nothing. This one DOES carry the query, because unmet
+ * demand is the most actionable thing the directory can tell us — it names the
+ * providers and specialties families want and we do not yet list.
+ */
+export const trackProviderSearchNoResults = (query: string) =>
+  logEvent('provider_search_no_results', { query });
 
 /** User views a provider profile */
 export const trackProviderProfileViewed = (providerName: string) =>
@@ -346,9 +394,17 @@ export const trackDocumentUploaded = (docType: string) =>
 export const trackServicesTrackerOpened = () =>
   logEvent('services_tracker_opened');
 
-/** User adds a service entry */
+/** User adds a NEW service entry (not an edit of an existing one). */
 export const trackServiceAdded = (serviceType: string) =>
   logEvent('service_added', { service_type: serviceType });
+
+/** User edits an existing service entry. Repeat edits are the real retention signal. */
+export const trackServiceEdited = () =>
+  logEvent('service_edited');
+
+/** User hit the free-tier cap (3 services) and was sent to the paywall. */
+export const trackServiceLimitReached = () =>
+  logEvent('service_limit_reached');
 
 /** User opens the IEP pathway */
 export const trackIEPOpened = () =>
@@ -432,9 +488,17 @@ export const trackToolTapped = (toolName: string) =>
 export const trackProfoundAutismOpened = () =>
   logEvent('profound_autism_pathway_opened');
 
-/** User opens a tool within the Profound Autism Pathway */
+/**
+ * User opens a tool within the Profound Autism Pathway.
+ *
+ * NOTE: emits `tool_opened`, NOT `profound_tool_opened`. Eleven screens across
+ * app/profound-autism already call logEvent('tool_opened', { tool }) directly and
+ * have months of history under that name. This helper matches them so the series
+ * stays continuous — do not "fix" it to profound_tool_opened without migrating
+ * the existing data first.
+ */
 export const trackProfoundToolOpened = (tool: string) =>
-  logEvent('profound_tool_opened', { tool });
+  logEvent('tool_opened', { tool });
 
 /** User completes the Poop Smearing Quiz */
 export const trackPoopSmearingQuizCompleted = (primaryCause: string) =>

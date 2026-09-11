@@ -17,7 +17,8 @@ export type ConsentPurpose =
   | 'ai_translator'
   | 'safe_space'
   | 'provider_connection'
-  | 'cloud_backup';
+  | 'cloud_backup'
+  | 'email_updates';
 
 export interface ConsentCopy {
   title: string;
@@ -66,6 +67,15 @@ export const CONSENT_COPY: Record<ConsentPurpose, ConsentCopy> = {
     settingsLabel: 'Share requests with providers',
     settingsDesc: 'Send your details to a provider when you request a connection',
   },
+  email_updates: {
+    title: 'Want updates by email?',
+    body:
+      "About once a month: new tools, changes to Medicaid and waiver rules in your state, and what we're building next. We never include anything about your child, and you can leave any time from the link in every email.",
+    allowLabel: 'Yes, email me',
+    denyLabel: 'Not now',
+    settingsLabel: 'Email updates',
+    settingsDesc: 'Get about one email a month about new tools and policy changes',
+  },
   cloud_backup: {
     title: 'Back up your data to the cloud?',
     body:
@@ -104,4 +114,51 @@ export async function setConsent(p: ConsentPurpose, granted: boolean): Promise<v
 export async function isBackupEnabled(): Promise<boolean> {
   const v = await getConsent('cloud_backup');
   return v !== false;
+}
+
+// ── Email topic interests ─────────────────────────────────────────────────────
+/**
+ * Which subjects a family asked to hear about. These are SELF-SELECTED, which is
+ * the whole point: a mailing-list segment built from a box someone ticked is a
+ * stated preference, whereas one built from "opened the Profound Autism pathway"
+ * is a health inference about a child sitting in a third-party system. Same
+ * targeting, very different thing to be holding.
+ *
+ * Consequences, so this does not drift:
+ *  - Send these to the mailing list. Never derive segments from Mixpanel instead.
+ *  - Never sync an audience built from these to an ad platform.
+ *  - Analytics records HOW MANY topics someone picked, never which ones.
+ */
+export type EmailTopic =
+  | 'medicaid_waivers'
+  | 'iep_school'
+  | 'diagnosis'
+  | 'transition'
+  | 'profound';
+
+export const EMAIL_TOPICS: { key: EmailTopic; label: string }[] = [
+  { key: 'medicaid_waivers', label: 'Medicaid & waivers' },
+  { key: 'iep_school', label: 'IEP & school' },
+  { key: 'diagnosis', label: 'Getting a diagnosis' },
+  { key: 'transition', label: 'Transition to adulthood' },
+  { key: 'profound', label: 'Profound autism' },
+];
+
+const TOPICS_KEY = 'ap_email_topics';
+
+export async function getEmailTopics(): Promise<EmailTopic[]> {
+  try {
+    const raw = await AsyncStorage.getItem(TOPICS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function setEmailTopics(topics: EmailTopic[]): Promise<void> {
+  try {
+    await AsyncStorage.setItem(TOPICS_KEY, JSON.stringify(topics));
+  } catch {}
 }
