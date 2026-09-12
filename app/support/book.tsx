@@ -1,100 +1,124 @@
 /**
- * Support — Book Session Screen
+ * Family Navigation — Request Form
  *
- * Simple form: collect name/email/state/county/discuss/format/notes,
- * then open the direct Calendly page immediately — no API, no loading.
+ * Free 1:1 guidance from Jessie & Marshall Fielding under Violet Bridge Foundation.
+ * The family fills out this form; it POSTs to /api/family-navigation, which emails
+ * both of them so either can follow up. No payment, no Calendly, no scheduling.
  */
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
-  TextInput, Linking, Alert,
+  TextInput, Alert, ActivityIndicator,
   KeyboardAvoidingView, Platform,
 } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-type SessionFormat = 'video' | 'phone';
+const API_BASE = 'https://inu3nb5lrfvftfyiwprftqshpy0zcegu.lambda-url.us-east-2.on.aws';
 
-// Direct Calendly page URLs — no API dependency
-const CALENDLY_URLS: Record<string, string> = {
-  quick:   'https://calendly.com/contact-autismpathways/quick-check-in',
-  deep:    'https://calendly.com/contact-autismpathways/deep-dive',
-  ongoing: 'https://calendly.com/contact-autismpathways/meet-greet',
-};
+type ContactPref = 'email' | 'phone' | 'video';
 
-function BookSessionContent() {
+const CONTACT_OPTIONS: { key: ContactPref; icon: string; label: string; sub: string }[] = [
+  { key: 'email', icon: '✉️', label: 'Email', sub: 'We reply by email' },
+  { key: 'phone', icon: '📞', label: 'Phone', sub: 'We give you a call' },
+  { key: 'video', icon: '📹', label: 'Video', sub: 'We send a video link' },
+];
+
+function FamilyNavigationForm() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { title, price, duration, sessionId } = useLocalSearchParams<{
-    title: string;
-    price: string;
-    duration: string;
-    sessionId: string;
-  }>();
 
-  const [format, setFormat] = useState<SessionFormat>('video');
+  const [pref, setPref] = useState<ContactPref>('email');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [state, setState] = useState('');
+  const [county, setCounty] = useState('');
+  const [topic, setTopic] = useState('');
   const [notes, setNotes] = useState('');
-  const [booking, setBooking] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [sent, setSent] = useState(false);
 
-  // User profile prefill
-  const [userEmail, setUserEmail] = useState('');
-  const [userName, setUserName] = useState('');
-  const [userState, setUserState] = useState('');
-  const [userCounty, setUserCounty] = useState('');
-  const [discuss, setDiscuss] = useState('');
-
+  // Prefill from the family's saved profile so they don't retype it.
   useEffect(() => {
     (async () => {
       try {
         const emailRaw = await AsyncStorage.getItem('ap_user_email');
-        if (emailRaw) setUserEmail(emailRaw);
+        if (emailRaw) setEmail(emailRaw);
         const profileRaw = await AsyncStorage.getItem('profile');
         if (profileRaw) {
           const p = JSON.parse(profileRaw);
-          if (p.parentName) setUserName(p.parentName);
-          if (p.state) setUserState(p.state);
-          if (p.county) setUserCounty(p.county);
+          if (p.parentName) setName(p.parentName);
+          if (p.state) setState(p.state);
+          if (p.county) setCounty(p.county);
         }
       } catch {}
     })();
   }, []);
 
-  const handleBook = async () => {
-    setBooking(true);
+  const handleSubmit = async () => {
+    if (!email.trim() && !phone.trim()) {
+      Alert.alert('One thing first', 'Please add an email or a phone number so we know how to reach you.');
+      return;
+    }
+    setSubmitting(true);
     try {
-      const baseUrl = CALENDLY_URLS[sessionId ?? 'deep'] ?? CALENDLY_URLS.deep;
-      const params = new URLSearchParams();
-      if (userName) params.set('name', userName);
-      if (userEmail) params.set('email', userEmail);
-      const locationNote = [userState, userCounty].filter(Boolean).join(', ');
-      const fullNotes = [
-        discuss.trim() ? `Topic: ${discuss.trim()}` : '',
-        `Format: ${format === 'video' ? 'Video Call' : 'Phone Call'}`,
-        notes.trim(),
-        locationNote ? `Location: ${locationNote}` : '',
-      ].filter(Boolean).join(' | ');
-      if (fullNotes) params.set('a1', fullNotes.slice(0, 300));
-      const queryStr = params.toString();
-      const finalUrl = `${baseUrl}${queryStr ? '?' + queryStr : ''}`;
-      await Linking.openURL(finalUrl);
-      setTimeout(() => {
-        Alert.alert(
-          '📅 Almost done!',
-          'After confirming your time in Calendly, you will receive an email with a secure payment link. Payment must be completed at least 1 hour before your session or it will be cancelled.\n\nPayment link: book.stripe.com/cNifZg25ccZg95e2Zc1B60a',
-          [{ text: 'Got it!', style: 'default' }]
-        );
-      }, 1500);
-    } catch {
+      const res = await fetch(`${API_BASE}/api/family-navigation`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          state: state.trim(),
+          county: county.trim(),
+          topic: topic.trim(),
+          notes: notes.trim(),
+          format: pref,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Could not send your request.');
+      }
+      setSent(true);
+    } catch (e: any) {
       Alert.alert(
-        'Could not open Calendly',
-        'Please visit calendly.com/contact-autismpathways or email jessie@autismpathways.app.',
+        'Hmm, that did not go through',
+        (e?.message || 'Please try again in a moment.') +
+          '\n\nYou can also email jfielding@violetbridgefoundation.org directly.',
       );
     } finally {
-      setBooking(false);
+      setSubmitting(false);
     }
   };
+
+  // ── Success state ─────────────────────────────────────────────────────────
+  if (sent) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <View style={styles.header}>
+          <View style={{ width: 60 }} />
+          <Text style={styles.headerTitle}>Family Navigation</Text>
+          <View style={{ width: 60 }} />
+        </View>
+        <View style={styles.successWrap}>
+          <Text style={styles.successEmoji}>💜</Text>
+          <Text style={styles.successTitle}>We got it.</Text>
+          <Text style={styles.successBody}>
+            Your request is on its way to Jessie and Marshall. One of us will reach out
+            {pref === 'phone' ? ' by phone' : pref === 'video' ? ' with a video link' : ' by email'} soon.
+            {'\n\n'}There is no cost, ever. This is what we are here for.
+          </Text>
+          <TouchableOpacity style={styles.successBtn} onPress={() => router.back()} activeOpacity={0.85}>
+            <Text style={styles.successBtnText}>Back to Family Navigation</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <KeyboardAvoidingView
@@ -105,7 +129,7 @@ function BookSessionContent() {
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <Text style={styles.backText}>← Back</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Book a Session</Text>
+        <Text style={styles.headerTitle}>Family Navigation</Text>
         <View style={{ width: 60 }} />
       </View>
 
@@ -117,46 +141,32 @@ function BookSessionContent() {
       >
         <View style={styles.summaryCard}>
           <View style={styles.summaryIcon}>
-            <Text style={styles.summaryIconText}>💬</Text>
+            <Text style={styles.summaryIconText}>🧭</Text>
           </View>
           <View style={styles.summaryInfo}>
-            <Text style={styles.summaryTitle}>{title ?? 'Deep Dive'}</Text>
-            <Text style={styles.summaryMeta}>{duration ?? '60 minutes'} · {price ?? '$85'}</Text>
-            <Text style={styles.summaryWith}>with Jessie Fielding</Text>
+            <Text style={styles.summaryTitle}>Family Navigation</Text>
+            <Text style={styles.summaryMeta}>Free 1:1 guidance</Text>
+            <Text style={styles.summaryWith}>with Jessie & Marshall Fielding</Text>
+            <View style={styles.orgTag}><Text style={styles.orgTagText}>Violet Bridge Foundation</Text></View>
           </View>
         </View>
 
-        {/* Session format */}
-        <Text style={styles.sectionLabel}>Session Format</Text>
+        {/* Preferred contact */}
+        <Text style={styles.sectionLabel}>How should we reach you?</Text>
         <View style={styles.formatRow}>
-          <TouchableOpacity
-            style={[styles.formatChip, format === 'video' && styles.formatChipSelected]}
-            onPress={() => setFormat('video')}
-            activeOpacity={0.85}
-          >
-            <View style={styles.formatChipInner}>
-              <Text style={styles.formatIcon}>📹</Text>
-              <View>
-                <Text style={[styles.formatTitle, format === 'video' && styles.formatTitleSelected]}>Video Call</Text>
-                <Text style={styles.formatSub}>Zoom link sent by email</Text>
-              </View>
-            </View>
-            {format === 'video' && <View style={styles.formatCheck}><Text style={styles.formatCheckText}>✓</Text></View>}
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.formatChip, format === 'phone' && styles.formatChipSelected]}
-            onPress={() => setFormat('phone')}
-            activeOpacity={0.85}
-          >
-            <View style={styles.formatChipInner}>
-              <Text style={styles.formatIcon}>📞</Text>
-              <View>
-                <Text style={[styles.formatTitle, format === 'phone' && styles.formatTitleSelected]}>Phone Call</Text>
-                <Text style={styles.formatSub}>We call you</Text>
-              </View>
-            </View>
-            {format === 'phone' && <View style={styles.formatCheck}><Text style={styles.formatCheckText}>✓</Text></View>}
-          </TouchableOpacity>
+          {CONTACT_OPTIONS.map((o) => (
+            <TouchableOpacity
+              key={o.key}
+              style={[styles.formatChip, pref === o.key && styles.formatChipSelected]}
+              onPress={() => setPref(o.key)}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.formatIcon}>{o.icon}</Text>
+              <Text style={[styles.formatTitle, pref === o.key && styles.formatTitleSelected]}>{o.label}</Text>
+              <Text style={styles.formatSub}>{o.sub}</Text>
+              {pref === o.key && <View style={styles.formatCheck}><Text style={styles.formatCheckText}>✓</Text></View>}
+            </TouchableOpacity>
+          ))}
         </View>
 
         <Text style={styles.sectionLabel}>Your Name <Text style={styles.optional}>(optional)</Text></Text>
@@ -164,31 +174,43 @@ function BookSessionContent() {
           style={styles.fieldInput}
           placeholder="First name"
           placeholderTextColor={COLORS.textLight}
-          value={userName}
-          onChangeText={setUserName}
+          value={name}
+          onChangeText={setName}
           autoCapitalize="words"
           returnKeyType="next"
         />
 
-        <Text style={styles.sectionLabel}>Your Email <Text style={styles.optional}>(optional)</Text></Text>
+        <Text style={styles.sectionLabel}>Your Email</Text>
         <TextInput
           style={styles.fieldInput}
           placeholder="you@email.com"
           placeholderTextColor={COLORS.textLight}
-          value={userEmail}
-          onChangeText={setUserEmail}
+          value={email}
+          onChangeText={setEmail}
           keyboardType="email-address"
           autoCapitalize="none"
           returnKeyType="next"
         />
+
+        <Text style={styles.sectionLabel}>Your Phone <Text style={styles.optional}>(optional)</Text></Text>
+        <TextInput
+          style={styles.fieldInput}
+          placeholder="(555) 555-5555"
+          placeholderTextColor={COLORS.textLight}
+          value={phone}
+          onChangeText={setPhone}
+          keyboardType="phone-pad"
+          returnKeyType="next"
+        />
+        <Text style={styles.hint}>An email or a phone number is all we need — whichever you prefer.</Text>
 
         <Text style={styles.sectionLabel}>Your State <Text style={styles.optional}>(optional)</Text></Text>
         <TextInput
           style={styles.fieldInput}
           placeholder="e.g. Ohio"
           placeholderTextColor={COLORS.textLight}
-          value={userState}
-          onChangeText={setUserState}
+          value={state}
+          onChangeText={setState}
           autoCapitalize="words"
           returnKeyType="next"
         />
@@ -198,27 +220,27 @@ function BookSessionContent() {
           style={styles.fieldInput}
           placeholder="e.g. Franklin County or Columbus"
           placeholderTextColor={COLORS.textLight}
-          value={userCounty}
-          onChangeText={setUserCounty}
+          value={county}
+          onChangeText={setCounty}
           autoCapitalize="words"
           returnKeyType="next"
         />
 
-        <Text style={styles.sectionLabel}>What would you like to discuss? <Text style={styles.optional}>(optional)</Text></Text>
+        <Text style={styles.sectionLabel}>What would you like help with?</Text>
         <TextInput
           style={styles.fieldInput}
           placeholder="e.g. IEP help, diagnosis next steps, meltdowns…"
           placeholderTextColor={COLORS.textLight}
-          value={discuss}
-          onChangeText={setDiscuss}
+          value={topic}
+          onChangeText={setTopic}
           returnKeyType="next"
           maxLength={200}
         />
 
-        <Text style={styles.sectionLabel}>Additional notes <Text style={styles.optional}>(optional)</Text></Text>
+        <Text style={styles.sectionLabel}>Anything else? <Text style={styles.optional}>(optional)</Text></Text>
         <TextInput
           style={styles.notesInput}
-          placeholder="Anything else Jessie should know before your call."
+          placeholder="Anything you'd like us to know before we reach out."
           placeholderTextColor={COLORS.textLight}
           multiline
           numberOfLines={3}
@@ -228,18 +250,19 @@ function BookSessionContent() {
         />
 
         <TouchableOpacity
-          style={[styles.confirmBtn, booking && styles.confirmBtnDisabled]}
-          onPress={handleBook}
+          style={[styles.confirmBtn, submitting && styles.confirmBtnDisabled]}
+          onPress={handleSubmit}
           activeOpacity={0.85}
-          disabled={booking}
+          disabled={submitting}
         >
-          <Text style={styles.confirmBtnText}>
-            {booking ? 'Opening Calendly…' : `Choose a Time${price ? ` — ${price}` : ''} →`}
-          </Text>
+          {submitting
+            ? <ActivityIndicator color={COLORS.white} />
+            : <Text style={styles.confirmBtnText}>Send Request →</Text>}
         </TouchableOpacity>
 
         <Text style={styles.disclaimer}>
-          You'll pick your time directly in Calendly. After booking, you'll receive an email with a secure payment link. Payment is required at least 1 hour before your session.
+          Completely free. We are parents and advocates who have lived this, not licensed therapists.
+          Your request goes straight to Jessie and Marshall.
         </Text>
         <View style={{ height: insets.bottom + 40 }} />
       </ScrollView>
@@ -247,12 +270,12 @@ function BookSessionContent() {
   );
 }
 
-export default function BookSessionScreen() {
-  return <BookSessionContent />;
+export default function FamilyNavigationBookScreen() {
+  return <FamilyNavigationForm />;
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background ?? '#F7F5FF' },
+  container: { flex: 1, backgroundColor: COLORS.bg },
   scroll: { flex: 1 },
   scrollContent: { padding: SPACING.lg },
   header: {
@@ -275,41 +298,31 @@ const styles = StyleSheet.create({
   summaryTitle: { fontSize: FONT_SIZES.lg, fontWeight: '800', color: COLORS.text },
   summaryMeta: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, marginTop: 2 },
   summaryWith: { fontSize: FONT_SIZES.sm, color: COLORS.purple, fontWeight: '600', marginTop: 2 },
-  loadingWrap: { alignItems: 'center', paddingVertical: 60, gap: SPACING.md },
-  loadingText: { fontSize: FONT_SIZES.sm, color: COLORS.textMid },
-  errorWrap: { alignItems: 'center', paddingVertical: 40, gap: SPACING.md },
-  errorText: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, textAlign: 'center' },
-  retryBtn: { backgroundColor: COLORS.purple, borderRadius: RADIUS.pill, paddingVertical: SPACING.sm, paddingHorizontal: SPACING.xl },
-  retryBtnText: { color: COLORS.white, fontWeight: '700', fontSize: FONT_SIZES.sm },
+  orgTag: { alignSelf: 'flex-start', marginTop: 6, backgroundColor: COLORS.lavender, borderRadius: RADIUS.pill, paddingVertical: 3, paddingHorizontal: SPACING.sm },
+  orgTagText: { fontSize: 11, color: COLORS.purple, fontWeight: '700' },
   sectionLabel: { fontSize: FONT_SIZES.md, fontWeight: '800', color: COLORS.text, marginBottom: SPACING.sm, marginTop: SPACING.xs },
-  sectionLabelOptional: { fontSize: FONT_SIZES.sm, fontWeight: '400', color: COLORS.textMid },
   optional: { fontSize: FONT_SIZES.sm, fontWeight: '400', color: COLORS.textMid },
-  dateRow: { paddingBottom: SPACING.md, gap: SPACING.sm, paddingRight: SPACING.lg },
-  dateChip: { alignItems: 'center', justifyContent: 'center', width: 62, paddingVertical: SPACING.sm, borderRadius: RADIUS.md, borderWidth: 1.5, borderColor: COLORS.border, backgroundColor: COLORS.white },
-  dateChipSelected: { backgroundColor: COLORS.purple, borderColor: COLORS.purple },
-  dateChipDay: { fontSize: 11, fontWeight: '600', color: COLORS.textMid },
-  dateChipMonth: { fontSize: 11, fontWeight: '600', color: COLORS.textMid, marginTop: 1 },
-  dateChipNum: { fontSize: FONT_SIZES.xl, fontWeight: '800', color: COLORS.text, marginTop: 2 },
-  dateChipTextSelected: { color: COLORS.white },
-  timeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, marginBottom: SPACING.xl },
-  timeChip: { paddingVertical: SPACING.sm, paddingHorizontal: SPACING.md, borderRadius: RADIUS.sm, borderWidth: 1.5, borderColor: COLORS.border, backgroundColor: COLORS.white, minWidth: 90, alignItems: 'center' },
-  timeChipSelected: { backgroundColor: COLORS.purple, borderColor: COLORS.purple },
-  timeChipText: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.text },
-  timeChipTextSelected: { color: COLORS.white },
-  formatRow: { flexDirection: 'row', gap: SPACING.md, marginBottom: SPACING.xl },
-  formatChip: { flex: 1, borderRadius: RADIUS.md, borderWidth: 1.5, borderColor: COLORS.border, backgroundColor: COLORS.white, padding: SPACING.md, ...SHADOWS.sm },
+  hint: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, marginTop: -SPACING.sm, marginBottom: SPACING.md, lineHeight: 16 },
+  formatRow: { flexDirection: 'row', gap: SPACING.sm, marginBottom: SPACING.xl },
+  formatChip: { flex: 1, borderRadius: RADIUS.md, borderWidth: 1.5, borderColor: COLORS.border, backgroundColor: COLORS.white, padding: SPACING.md, alignItems: 'center', ...SHADOWS.sm },
   formatChipSelected: { borderColor: COLORS.purple, backgroundColor: COLORS.lavender },
-  formatChipInner: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
-  formatIcon: { fontSize: 22 },
+  formatIcon: { fontSize: 22, marginBottom: 4 },
   formatTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.text },
   formatTitleSelected: { color: COLORS.purple },
-  formatSub: { fontSize: 11, color: COLORS.textMid, marginTop: 1 },
-  formatCheck: { position: 'absolute', top: SPACING.sm, right: SPACING.sm, width: 20, height: 20, borderRadius: 10, backgroundColor: COLORS.purple, alignItems: 'center', justifyContent: 'center' },
-  formatCheckText: { color: COLORS.white, fontSize: 11, fontWeight: '800' },
+  formatSub: { fontSize: 10, color: COLORS.textMid, marginTop: 1, textAlign: 'center' },
+  formatCheck: { position: 'absolute', top: SPACING.xs, right: SPACING.xs, width: 18, height: 18, borderRadius: 9, backgroundColor: COLORS.purple, alignItems: 'center', justifyContent: 'center' },
+  formatCheckText: { color: COLORS.white, fontSize: 10, fontWeight: '800' },
   fieldInput: { backgroundColor: COLORS.white, borderRadius: RADIUS.md, borderWidth: 1.5, borderColor: COLORS.border, padding: SPACING.md, fontSize: FONT_SIZES.sm, color: COLORS.text, marginBottom: SPACING.md, height: 48 },
   notesInput: { backgroundColor: COLORS.white, borderRadius: RADIUS.md, borderWidth: 1.5, borderColor: COLORS.border, padding: SPACING.md, fontSize: FONT_SIZES.sm, color: COLORS.text, minHeight: 90, textAlignVertical: 'top', marginBottom: SPACING.xl, lineHeight: 20 },
   confirmBtn: { backgroundColor: COLORS.purple, borderRadius: RADIUS.pill, paddingVertical: SPACING.md + 2, alignItems: 'center', marginBottom: SPACING.md, ...SHADOWS.md },
-  confirmBtnDisabled: { opacity: 0.5 },
+  confirmBtnDisabled: { opacity: 0.6 },
   confirmBtnText: { color: COLORS.white, fontSize: FONT_SIZES.md, fontWeight: '800' },
   disclaimer: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, textAlign: 'center', lineHeight: 17, marginBottom: SPACING.lg },
+  // Success
+  successWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: SPACING.xl },
+  successEmoji: { fontSize: 56, marginBottom: SPACING.md },
+  successTitle: { fontSize: FONT_SIZES.xl, fontWeight: '800', color: COLORS.text, marginBottom: SPACING.md },
+  successBody: { fontSize: FONT_SIZES.md, color: COLORS.textMid, textAlign: 'center', lineHeight: 23, marginBottom: SPACING.xl },
+  successBtn: { backgroundColor: COLORS.purple, borderRadius: RADIUS.pill, paddingVertical: SPACING.md, paddingHorizontal: SPACING.xl, ...SHADOWS.md },
+  successBtnText: { color: COLORS.white, fontSize: FONT_SIZES.md, fontWeight: '800' },
 });

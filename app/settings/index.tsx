@@ -735,15 +735,15 @@ export default function SettingsScreen() {
           <Text style={styles.donateCalloutArrow}>→</Text>
         </TouchableOpacity>
 
-        {/* 1:1 SUPPORT CALLOUT — always visible */}
+        {/* FAMILY NAVIGATION CALLOUT — always visible */}
         <TouchableOpacity
           style={styles.supportCallout}
           onPress={() => router.push('/support' as any)}
           activeOpacity={0.9}
         >
           <View style={{ flex: 1 }}>
-            <Text style={styles.supportCalloutTitle}>💜 Talk to Me Directly</Text>
-            <Text style={styles.supportCalloutSub}>Need an ear, a second opinion, or guidance from a parent who has lived this? Book a 1:1 call.</Text>
+            <Text style={styles.supportCalloutTitle}>🧭 Family Navigation</Text>
+            <Text style={styles.supportCalloutSub}>Free 1:1 guidance from Jessie & Marshall — an ear, a second opinion, or a next step. Reach out anytime.</Text>
           </View>
           <Text style={styles.supportCalloutArrow}>→</Text>
         </TouchableOpacity>

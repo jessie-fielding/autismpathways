@@ -822,16 +822,16 @@ export default function DashboardScreen() {
           </View>
         )}
 
-        {/* ── 1:1 SUPPORT CALLOUT ────────────────────────────────────────── */}
+        {/* ── FAMILY NAVIGATION CALLOUT ──────────────────────────────────── */}
         <TouchableOpacity
           style={styles.supportCallout}
           onPress={() => router.push('/support' as any)}
           activeOpacity={0.9}
         >
           <View style={styles.supportLeft}>
-            <Text style={styles.supportTitle}>💜 {t('Talk to Me Directly', 'Habla Conmigo Directamente')}</Text>
+            <Text style={styles.supportTitle}>🧭 {t('Family Navigation', 'Navegación Familiar')}</Text>
             <Text style={styles.supportSub}>
-              {t('Need guidance from a parent who has lived this? Book a 1:1 call.', '¿Necesitas orientación de un padre que lo ha vivido? Reserva una llamada.')}
+              {t('Free 1:1 guidance from parents who have lived this. Reach out anytime.', 'Orientación gratuita de padres que lo han vivido. Escríbenos cuando quieras.')}
             </Text>
           </View>
           <Text style={styles.supportArrow}>→</Text>

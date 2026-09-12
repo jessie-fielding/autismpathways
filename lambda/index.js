@@ -856,6 +856,60 @@ exports.handler = async (event) => {
     }
   }
 
+  // ── Family Navigation request ────────────────────────────────────────────────
+  // Free 1:1 guidance from Jessie & Marshall Fielding under Violet Bridge Foundation.
+  // A family fills out the in-app form; we email both of them so either can follow up.
+  // No auth: families may not be signed in, and this is a public "reach out" form.
+  if (path === '/api/family-navigation' && method === 'POST') {
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const s = (v, max) => (v == null ? '' : String(v)).trim().slice(0, max);
+    const name = s(body.name, 120);
+    const email = s(body.email, 160);
+    const phone = s(body.phone, 40);
+    const state = s(body.state, 80);
+    const county = s(body.county, 120);
+    const topic = s(body.topic, 300);
+    const notes = s(body.notes, 2000);
+    const format = s(body.format, 40);
+    if (!email && !phone) return respond(400, { error: 'Please share an email or phone number so we can reach you.' });
+    const RECIPIENTS = ['jfielding@violetbridgefoundation.org', 'mfielding@violetbridgefoundation.org'];
+    const location = [county, state].filter(Boolean).join(', ');
+    const lines = [
+      'A family requested Family Navigation (free 1:1 guidance) through the app.',
+      '',
+      `Name: ${name || '(not given)'}`,
+      `Email: ${email || '(not given)'}`,
+      `Phone: ${phone || '(not given)'}`,
+      `Location: ${location || '(not given)'}`,
+      `Preferred contact: ${format || '(not given)'}`,
+      '',
+      'What they would like help with:',
+      topic || '(not specified)',
+      ...(notes ? ['', 'Additional notes:', notes] : []),
+      '',
+      email ? 'Reply directly to this email to reach the family.' : 'No email given — use the phone number above.',
+    ];
+    try {
+      const { SESClient, SendEmailCommand } = require('@aws-sdk/client-ses');
+      const ses = new SESClient({ region: 'us-east-1' });
+      const params = {
+        Source: 'Autism Pathways <contact@autismpathways.app>',
+        Destination: { ToAddresses: RECIPIENTS },
+        Message: {
+          Subject: { Data: `Family Navigation request${name ? ' — ' + name : ''}` },
+          Body: { Text: { Data: lines.join('\n') } },
+        },
+      };
+      if (email) params.ReplyToAddresses = [email];
+      await ses.send(new SendEmailCommand(params));
+      return respond(200, { ok: true });
+    } catch (e) {
+      console.error('family-navigation email failed:', e?.name, e?.message);
+      return respond(500, { error: 'Could not send your request. Please try again in a moment.' });
+    }
+  }
+
   // ── Auth: Me ─────────────────────────────────────────────────────────────────
   if (path === '/api/me' && method === 'GET') {
     const token = extractBearer(event);
