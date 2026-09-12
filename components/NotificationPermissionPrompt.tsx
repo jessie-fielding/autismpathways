@@ -94,7 +94,7 @@ export default function NotificationPermissionPrompt() {
 
         <Text style={styles.title}>Stay on top of your journey</Text>
         <Text style={styles.sub}>
-          Autism Pathways can send you helpful reminders — no spam, just the things that matter.
+          Autism Pathways can send you helpful reminders. No spam, just the things that matter.
         </Text>
 
         {/* Benefits list */}
