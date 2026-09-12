@@ -41,6 +41,8 @@ import { nextAppointmentDate } from '../../lib/serviceNotifications';
 import HamburgerMenu from '../../components/HamburgerMenu';
 import NotificationPrimer from '../../components/NotificationPrimer';
 import { shouldShowPrimer, markPrimerShown, consumePremiumReoffer, enableNotifications } from '../../lib/notificationPrimer';
+import EmailUpdatesSheet from '../../components/EmailUpdatesSheet';
+import { getConsent } from '../../lib/consent';
 
 // ─── Brand palette (aligned with lib/theme.ts) ────────────────────────────────
 const C = {
@@ -154,6 +156,15 @@ export default function DashboardScreen() {
   // ── Notification permission primer ───────────────────────────────────────────
   const [primerVisible, setPrimerVisible] = useState(false);
   const [primerVariant, setPrimerVariant] = useState<'default' | 'premium'>('default');
+  const [emailAskVisible, setEmailAskVisible] = useState(false);
+
+  // Ask about email updates once, only if the family has never answered. Called
+  // after the notification primer resolves so the two prompts never stack.
+  const maybeAskEmail = useCallback(async () => {
+    try {
+      if ((await getConsent('email_updates')) === null) setEmailAskVisible(true);
+    } catch {}
+  }, []);
 
   // Decide whether to surface the primer. Premium re-offer (armed at purchase)
   // takes priority; otherwise the one-time general primer for anyone never asked.
@@ -169,22 +180,27 @@ export default function DashboardScreen() {
         }
         if (await shouldShowPrimer()) {
           if (!cancelled) { setPrimerVariant('default'); setPrimerVisible(true); }
+          return;
         }
+        // No notification prompt to show — offer the email opt-in instead.
+        if (!cancelled) await maybeAskEmail();
       } catch {}
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [maybeAskEmail]);
 
   const onPrimerEnable = useCallback(async () => {
     setPrimerVisible(false);
     await markPrimerShown();
     await enableNotifications();
-  }, []);
+    await maybeAskEmail();
+  }, [maybeAskEmail]);
 
   const onPrimerDismiss = useCallback(async () => {
     setPrimerVisible(false);
     await markPrimerShown();
-  }, []);
+    await maybeAskEmail();
+  }, [maybeAskEmail]);
 
   // ── Load all data ────────────────────────────────────────────────────────────
   const loadData = useCallback(async (overrideChildId?: string) => {
@@ -879,6 +895,12 @@ export default function DashboardScreen() {
         variant={primerVariant}
         onEnable={onPrimerEnable}
         onDismiss={onPrimerDismiss}
+      />
+
+      <EmailUpdatesSheet
+        visible={emailAskVisible}
+        source="onboarding"
+        onClose={() => setEmailAskVisible(false)}
       />
 
       {/* ── MANAGE PINNED TOOLS MODAL ───────────────────────────────────────────────────── */}
