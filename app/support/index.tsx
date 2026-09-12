@@ -46,7 +46,7 @@ export default function FamilyNavigationScreen() {
             <View style={styles.freeBadge}><Text style={styles.freeBadgeText}>ALWAYS FREE</Text></View>
             <Text style={styles.heroTitle}>You don't have to figure this out alone.</Text>
             <Text style={styles.heroBody}>
-              Family Navigation is free, one-on-one guidance from us — Jessie and Marshall.
+              Family Navigation is free, one-on-one guidance from us, Jessie and Marshall.
               Not a hotline, not a Google search. Just two people who have lived this and researched it deeply,
               here to help you find your next step.
             </Text>

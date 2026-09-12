@@ -202,7 +202,7 @@ function FamilyNavigationForm() {
           keyboardType="phone-pad"
           returnKeyType="next"
         />
-        <Text style={styles.hint}>An email or a phone number is all we need — whichever you prefer.</Text>
+        <Text style={styles.hint}>An email or a phone number is all we need. Whichever you prefer.</Text>
 
         <Text style={styles.sectionLabel}>Your State <Text style={styles.optional}>(optional)</Text></Text>
         <TextInput
