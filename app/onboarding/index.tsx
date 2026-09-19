@@ -398,9 +398,11 @@ export default function OnboardingScreen() {
                 <TouchableOpacity style={styles.modalHardshipBtn} onPress={() => { setShowPremiumModal(false); completeOnboarding(); setTimeout(() => router.push('/paywall/hardship-application' as any), 300); }} activeOpacity={0.7}>
                   <Text style={styles.modalHardshipText}>💙 Can't afford it? Apply for hardship access</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.modalDonateBtn} onPress={() => Linking.openURL('https://givebutter.com/untitled-campaign-lirzg0')} activeOpacity={0.7}>
-                  <Text style={styles.modalDonateText}>🫶 Help keep this free — <Text style={styles.modalDonateLink}>Donate</Text></Text>
-                </TouchableOpacity>
+                {Platform.OS !== 'ios' && (
+                  <TouchableOpacity style={styles.modalDonateBtn} onPress={() => Linking.openURL('https://givebutter.com/untitled-campaign-lirzg0')} activeOpacity={0.7}>
+                    <Text style={styles.modalDonateText}>🫶 Help keep this free · <Text style={styles.modalDonateLink}>Donate</Text></Text>
+                  </TouchableOpacity>
+                )}
                 <TouchableOpacity style={styles.modalDismiss} onPress={async () => { setShowPremiumModal(false); await completeOnboarding(); }} activeOpacity={0.7}>
                   <Text style={styles.modalDismissText}>Maybe later</Text>
                 </TouchableOpacity>
@@ -457,10 +459,12 @@ export default function OnboardingScreen() {
               </LinearGradient>
             </TouchableOpacity>
             {/* app is free — no hardship pricing needed */}
-            {/* Donate */}
-            <TouchableOpacity onPress={() => Linking.openURL('https://givebutter.com/untitled-campaign-lirzg0')} activeOpacity={0.7} style={{ marginBottom: 8 }}>
-              <Text style={{ color: '#7C6FD4', fontSize: 14, textAlign: 'center' }}>🫶 Help keep this free — <Text style={{ textDecorationLine: 'underline' }}>Donate</Text></Text>
-            </TouchableOpacity>
+            {/* Donate — hidden on iOS (Apple Guideline 3.1.1) */}
+            {Platform.OS !== 'ios' && (
+              <TouchableOpacity onPress={() => Linking.openURL('https://givebutter.com/untitled-campaign-lirzg0')} activeOpacity={0.7} style={{ marginBottom: 8 }}>
+                <Text style={{ color: '#7C6FD4', fontSize: 14, textAlign: 'center' }}>🫶 Help keep this free · <Text style={{ textDecorationLine: 'underline' }}>Donate</Text></Text>
+              </TouchableOpacity>
+            )}
             {/* Maybe later */}
             <TouchableOpacity onPress={completeOnboarding} activeOpacity={0.7} style={{ paddingVertical: 8 }}>
               <Text style={{ color: '#9B8FF5', fontSize: 13, textAlign: 'center' }}>Maybe later</Text>
@@ -651,14 +655,16 @@ export default function OnboardingScreen() {
                 </LinearGradient>
               </TouchableOpacity>
 
-              {/* Donate link */}
-              <TouchableOpacity
-                style={styles.modalDonateBtn}
-                onPress={() => Linking.openURL('https://givebutter.com/untitled-campaign-lirzg0')}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.modalDonateText}>🫶 Help keep this free — <Text style={styles.modalDonateLink}>Donate</Text></Text>
-              </TouchableOpacity>
+              {/* Donate link — hidden on iOS (Apple Guideline 3.1.1) */}
+              {Platform.OS !== 'ios' && (
+                <TouchableOpacity
+                  style={styles.modalDonateBtn}
+                  onPress={() => Linking.openURL('https://givebutter.com/untitled-campaign-lirzg0')}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.modalDonateText}>🫶 Help keep this free · <Text style={styles.modalDonateLink}>Donate</Text></Text>
+                </TouchableOpacity>
+              )}
 
               {/* Dismiss */}
               <TouchableOpacity

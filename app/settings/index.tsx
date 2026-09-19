@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
-  Switch, Alert, Linking, ActivityIndicator,
+  Switch, Alert, Linking, ActivityIndicator, Platform,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { deleteCloudBackup, scheduleBackup } from '../../services/cloudSync';
@@ -722,18 +722,21 @@ export default function SettingsScreen() {
           </>
         )}
 
-        {/* DONATE CALLOUT — always visible */}
-        <TouchableOpacity
-          style={styles.donateCallout}
-          onPress={() => Linking.openURL('https://givebutter.com/untitled-campaign-lirzg0')}
-          activeOpacity={0.9}
-        >
-          <View style={{ flex: 1 }}>
-            <Text style={styles.donateCalloutTitle}>🫶 Support the Mission</Text>
-            <Text style={styles.donateCalloutSub}>Help keep Autism Pathways free for every family who needs it. Donate in 30 seconds.</Text>
-          </View>
-          <Text style={styles.donateCalloutArrow}>→</Text>
-        </TouchableOpacity>
+        {/* DONATE CALLOUT — hidden on iOS (Apple Guideline 3.1.1: external
+            donation links aren't allowed until we're a registered nonprofit). */}
+        {Platform.OS !== 'ios' && (
+          <TouchableOpacity
+            style={styles.donateCallout}
+            onPress={() => Linking.openURL('https://givebutter.com/untitled-campaign-lirzg0')}
+            activeOpacity={0.9}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.donateCalloutTitle}>🫶 Support the Mission</Text>
+              <Text style={styles.donateCalloutSub}>Help keep Autism Pathways free for every family who needs it. Donate in 30 seconds.</Text>
+            </View>
+            <Text style={styles.donateCalloutArrow}>→</Text>
+          </TouchableOpacity>
+        )}
 
         {/* FAMILY NAVIGATION CALLOUT — always visible */}
         <TouchableOpacity

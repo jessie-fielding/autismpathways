@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Linking } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Linking, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -29,13 +29,17 @@ export default function PaywallScreen() {
           one more bill. The pathways, guides, provider directory, and every premium tool are yours.
         </Text>
 
-        <TouchableOpacity
-          style={styles.supportBtn}
-          activeOpacity={0.85}
-          onPress={() => Linking.openURL('https://givebutter.com/untitled-campaign-lirzg0')}
-        >
-          <Text style={styles.supportText}>❤️  Donate to keep it free</Text>
-        </TouchableOpacity>
+        {/* Donations link out to an external page, which Apple disallows (Guideline 3.1.1)
+            until we're a registered nonprofit. Hidden on iOS; kept on Android. */}
+        {Platform.OS !== 'ios' && (
+          <TouchableOpacity
+            style={styles.supportBtn}
+            activeOpacity={0.85}
+            onPress={() => Linking.openURL('https://givebutter.com/untitled-campaign-lirzg0')}
+          >
+            <Text style={styles.supportText}>❤️  Donate to keep it free</Text>
+          </TouchableOpacity>
+        )}
 
         <TouchableOpacity style={styles.backBtn} activeOpacity={0.7} onPress={() => router.back()}>
           <Text style={styles.backText}>Back to the app</Text>
