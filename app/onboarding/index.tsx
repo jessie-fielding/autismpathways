@@ -16,7 +16,7 @@
  */
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, Dimensions,
+  View, Text, StyleSheet, TouchableOpacity, Dimensions, Image,
   FlatList, Animated, Platform, ScrollView, Linking, Modal,
 } from 'react-native';
 import LottieView from 'lottie-react-native';
@@ -39,6 +39,19 @@ const VIDEO_SOURCES: Record<string, any> = {
   card6: require('../../assets/animations/onboarding/card6.mp4'),
   card7: require('../../assets/animations/onboarding/card7.mp4'),
   card8: require('../../assets/animations/onboarding/card8.mp4'),
+};
+
+// Static poster for each card (a still frame of the animation). Always shown
+// underneath, so a card is never blank while its video mounts — or if it fails.
+const POSTER_SOURCES: Record<string, any> = {
+  card1: require('../../assets/animations/onboarding/card1-poster.png'),
+  card2: require('../../assets/animations/onboarding/card2-poster.png'),
+  card3: require('../../assets/animations/onboarding/card3-poster.png'),
+  card4: require('../../assets/animations/onboarding/card4-poster.png'),
+  card5: require('../../assets/animations/onboarding/card5-poster.png'),
+  card6: require('../../assets/animations/onboarding/card6-poster.png'),
+  card7: require('../../assets/animations/onboarding/card7-poster.png'),
+  card8: require('../../assets/animations/onboarding/card8-poster.png'),
 };
 
 // ── Card definitions ──────────────────────────────────────────────────────────
@@ -206,23 +219,45 @@ function interpolate(text: string, parentName: string, childName: string) {
 }
 
 /**
- * VideoCard — looping muted video, same pattern as the landing page hero.
- * Each card gets its own player instance so they don't interfere.
+ * ActiveVideo — mounts the real player. Only rendered for the card currently on
+ * screen, so at most one video decodes at a time. Mounting many players at once
+ * (the old pattern, shared with the landing hero) is what hung the app on launch
+ * during iPad review. The hook lives here so the player is created and torn down
+ * with the mount.
  */
-function VideoCard({ source }: { source: any }) {
+function ActiveVideo({ source }: { source: any }) {
   const player = useVideoPlayer(source, (p) => {
     p.loop = true;
     p.muted = true;
     p.play();
   });
   return (
+    <VideoView
+      player={player}
+      contentFit="contain"
+      style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: RADIUS.lg }}
+      nativeControls={false}
+    />
+  );
+}
+
+/**
+ * VideoCard — a static poster with the animated video layered on top ONLY when
+ * the card is the active (visible) one. Off-screen cards render just the poster,
+ * so nothing ever decodes a video that isn't in view, and a card can never look
+ * blank or hung even if its video fails to load.
+ */
+function VideoCard({ source, poster, active }: { source: any; poster: any; active: boolean }) {
+  return (
     <View style={{ width: '100%', height: '100%' }}>
-      <VideoView
-        player={player}
-        contentFit="contain"
-        style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: RADIUS.lg }}
-        nativeControls={false}
-      />
+      {poster ? (
+        <Image
+          source={poster}
+          resizeMode="contain"
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: RADIUS.lg }}
+        />
+      ) : null}
+      {active ? <ActiveVideo source={source} /> : null}
       <LinearGradient
         colors={['transparent', 'rgba(0,0,0,0.32)']}
         style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: '55%', borderBottomLeftRadius: RADIUS.lg, borderBottomRightRadius: RADIUS.lg }}
@@ -414,7 +449,7 @@ export default function OnboardingScreen() {
     );
   }
 
-  const renderCard = ({ item }: { item: typeof PARENT_CARD_DEFS[0] }) => {
+  const renderCard = ({ item, index }: { item: typeof PARENT_CARD_DEFS[0]; index: number }) => {
     const headline = interpolate(item.headline, parentName || '!', childName);
     // For card 1 with no parentName yet, clean up the trailing comma+space before !
     const cleanHeadline = parentName
@@ -491,7 +526,7 @@ export default function OnboardingScreen() {
             {/* Animation area */}
             <View style={styles.animationContainer}>
               {(item as any).video ? (
-                <VideoCard source={VIDEO_SOURCES[(item as any).video]} />
+                <VideoCard source={VIDEO_SOURCES[(item as any).video]} poster={POSTER_SOURCES[(item as any).video]} active={index === currentIndex} />
               ) : item.lottie ? (
                 <LottieView source={item.lottie} autoPlay loop style={styles.lottie} />
               ) : (
@@ -530,7 +565,7 @@ export default function OnboardingScreen() {
         {/* Animation area */}
         <View style={styles.animationContainer}>
           {(item as any).video ? (
-            <VideoCard source={VIDEO_SOURCES[(item as any).video]} />
+            <VideoCard source={VIDEO_SOURCES[(item as any).video]} poster={POSTER_SOURCES[(item as any).video]} active={index === currentIndex} />
           ) : item.lottie ? (
             <LottieView
               source={item.lottie}
@@ -573,6 +608,7 @@ export default function OnboardingScreen() {
         data={CARDS}
         keyExtractor={(item) => item.id}
         renderItem={renderCard}
+        extraData={currentIndex}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
