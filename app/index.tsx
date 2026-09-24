@@ -1,6 +1,5 @@
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View, Dimensions } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View, Dimensions, Image } from 'react-native';
 import { useRouter } from 'expo-router';
-import { VideoView, useVideoPlayer } from 'expo-video';
 import React from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, SPACING, FONT_SIZES, RADIUS, SHADOWS } from '../lib/theme';
@@ -18,11 +17,6 @@ const FEATURES = [
 export default function Index() {
   const router = useRouter();
   const { language, setLanguage } = useLanguage();
-  const player = useVideoPlayer(require('../assets/family-walking.mp4'), (p) => {
-    p.loop = true;
-    p.muted = true;
-    p.play();
-  });
 
   return (
     <View style={styles.container}>
@@ -36,14 +30,16 @@ export default function Index() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
         >
-          {/* ── Video hero ─────────────────────────────────────────── */}
+          {/* ── Hero image ─────────────────────────────────────────── */}
+          {/* Static poster (was an autoplaying video). The video crashed on some
+              Android devices and hung the app on launch during iPad review, so
+              this uses a still frame of the same illustration instead. */}
           <View style={styles.heroContainer}>
             <View style={styles.videoContainer}>
-              <VideoView
-                player={player}
-                contentFit="cover"
+              <Image
+                source={require('../assets/family-walking-poster.png')}
+                resizeMode="cover"
                 style={styles.video}
-                nativeControls={false}
               />
               {/* Rainbow tint overlay */}
               <LinearGradient
