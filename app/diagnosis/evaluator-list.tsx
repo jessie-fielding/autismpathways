@@ -224,7 +224,8 @@ export default function EvaluatorListScreen() {
           </View>
         )}
 
-        {sorted.map((evaluator) => {
+        {(() => {
+          const renderCard = (evaluator: Evaluator) => {
           const tried = triedIds.includes(evaluator.id);
           const colors = typeColors(evaluator.type);
           return (
@@ -328,7 +329,26 @@ export default function EvaluatorListScreen() {
               )}
             </TouchableOpacity>
           );
-        })}
+          };
+          const inPerson = sorted.filter((e) => e.type === 'inperson');
+          const tele = sorted.filter((e) => e.type === 'telehealth' || e.type === 'both');
+          return (
+            <>
+              {inPerson.length > 0 && (
+                <>
+                  <Text style={styles.groupHeader}>In-person near you</Text>
+                  {inPerson.map(renderCard)}
+                </>
+              )}
+              {tele.length > 0 && (
+                <>
+                  <Text style={styles.groupHeader}>Telehealth · evaluate from home</Text>
+                  {tele.map(renderCard)}
+                </>
+              )}
+            </>
+          );
+        })()}
 
         {/* Submit Evaluator CTA */}
         <TouchableOpacity
@@ -462,6 +482,15 @@ const styles = StyleSheet.create({
   emptyEmoji: { fontSize: 36, marginBottom: SPACING.md },
   emptyTitle: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: COLORS.text, marginBottom: SPACING.xs },
   emptyText: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, textAlign: 'center' },
+  groupHeader: {
+    fontSize: FONT_SIZES.xs,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: COLORS.textMid,
+    marginTop: SPACING.md,
+    marginBottom: SPACING.sm,
+  },
   evaluatorCard: {
     backgroundColor: COLORS.white,
     borderRadius: RADIUS.md,
