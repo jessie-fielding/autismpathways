@@ -14,6 +14,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 const TOTAL_STEPS = 6;
 const CURRENT_STEP = 4;
 
+// Formats a last_verified value ('YYYY-MM' or 'YYYY-MM-DD') as "Sep 2026".
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function fmtVerified(v: string): string {
+  const m = /^(\d{4})-(\d{2})/.exec(v || '');
+  if (!m) return v;
+  const month = MONTHS[parseInt(m[2], 10) - 1];
+  return month ? `${month} ${m[1]}` : m[1];
+}
+
 export default function EvaluatorListScreen() {
   useEffect(() => { trackPathwayStep('diagnosis', 4, 'evaluator_list'); }, []);
   const insets = useSafeAreaInsets();
@@ -231,13 +240,18 @@ export default function EvaluatorListScreen() {
                   <Text style={styles.onAppBadgeText}>💜 On the App!</Text>
                 </View>
               )}
-              {/* Type badge + tried badge */}
+              {/* Type badge + verified badge + tried badge */}
               <View style={styles.evaluatorTopRow}>
                 <View style={[styles.typeBadge, { backgroundColor: colors.bg }]}>
                   <Text style={[styles.typeBadgeText, { color: colors.text }]}>
                     {typeLabel(evaluator.type)}
                   </Text>
                 </View>
+                {(evaluator as any).last_verified && (
+                  <View style={styles.verifiedBadge}>
+                    <Text style={styles.verifiedBadgeText}>✓ Verified {fmtVerified((evaluator as any).last_verified)}</Text>
+                  </View>
+                )}
                 {tried && (
                   <View style={styles.triedBadge}>
                     <Text style={styles.triedBadgeText}>Previously tried</Text>
@@ -270,25 +284,26 @@ export default function EvaluatorListScreen() {
                 ))}
               </View>
 
-              {/* Last verified */}
-              {(evaluator as any).last_verified && (
-                <Text style={styles.lastVerified}>Last verified: {(evaluator as any).last_verified}</Text>
+              {/* Contact — always visible, even for providers you already tried,
+                  so you can call or visit their site again. */}
+              {(evaluator.phone || evaluator.url) && (
+                <View style={styles.contactRow}>
+                  {evaluator.phone && (
+                    <TouchableOpacity onPress={() => Linking.openURL(`tel:${evaluator.phone}`)}>
+                      <Text style={styles.contactPhone}>📞 {evaluator.phone}</Text>
+                    </TouchableOpacity>
+                  )}
+                  {evaluator.url && (
+                    <TouchableOpacity onPress={() => Linking.openURL(evaluator.url!)}>
+                      <Text style={styles.contactWebsite}>🔗 Website</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
               )}
-              {/* Contact + CTA — only for non-tried */}
+
+              {/* Actions — only for providers not yet tried */}
               {!tried && (
                 <>
-                  <View style={styles.contactRow}>
-                    {evaluator.phone && (
-                      <TouchableOpacity onPress={() => Linking.openURL(`tel:${evaluator.phone}`)}>
-                        <Text style={styles.contactPhone}>📞 {evaluator.phone}</Text>
-                      </TouchableOpacity>
-                    )}
-                    {evaluator.url && (
-                      <TouchableOpacity onPress={() => Linking.openURL(evaluator.url!)}>
-                        <Text style={styles.contactWebsite}>🔗 Website</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
                   {onAppIds.has(evaluator.id) && (
                     <TouchableOpacity
                       style={styles.connectBtn}
@@ -522,10 +537,20 @@ const styles = StyleSheet.create({
     color: '#1a9e7e',
     fontWeight: '600',
   },
-  lastVerified: {
-    fontSize: 10,
-    color: COLORS.textLight,
-    marginTop: -4,
+  verifiedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E3F7ED',
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 2,
+    borderWidth: 1,
+    borderColor: '#9FDCBB',
+  },
+  verifiedBadgeText: {
+    fontSize: FONT_SIZES.xs,
+    fontWeight: '800',
+    color: '#1E7A4D',
   },
   // On the App! badge
   onAppBadge: {

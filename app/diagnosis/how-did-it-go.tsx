@@ -172,7 +172,7 @@ export default function HowDidItGoScreen() {
           <View style={styles.celebrationCard}>
             <Text style={styles.celebrationCardTitle}>This is a big moment.</Text>
             <Text style={styles.celebrationCardText}>
-              Getting a diagnosis is not a loss — it's a door opening. It means your child can now access services, supports, and funding that were not available before.
+              Getting a diagnosis is not a loss. It's a door opening. It means your child can now access services, supports, and funding that were not available before.
             </Text>
             <Text style={styles.celebrationCardText}>
               Many families describe this moment as a relief. You finally have a name for what you've been seeing, and a path forward.
@@ -183,7 +183,7 @@ export default function HowDidItGoScreen() {
             <Text style={styles.nextStepsTitle}>What happens next?</Text>
             <View style={styles.nextStep}>
               <View style={styles.nextStepBullet}><Text style={styles.nextStepBulletText}>1</Text></View>
-              <Text style={styles.nextStepText}>Apply for Medicaid (if not already enrolled) — it covers most autism therapies</Text>
+              <Text style={styles.nextStepText}>Apply for Medicaid (if not already enrolled). It covers most autism therapies</Text>
             </View>
             <View style={styles.nextStep}>
               <View style={styles.nextStepBullet}><Text style={styles.nextStepBulletText}>2</Text></View>
@@ -220,7 +220,7 @@ export default function HowDidItGoScreen() {
               Not receiving a diagnosis doesn't mean your child doesn't have autism. It may mean the evaluator wasn't the right fit, the evaluation wasn't comprehensive enough, or your child was having an atypical day.
             </Text>
             <Text style={styles.warmText}>
-              Many families need 2–3 evaluations before receiving a diagnosis. You are your child's best advocate — keep going.
+              Many families need 2–3 evaluations before receiving a diagnosis. You are your child's best advocate. Keep going.
             </Text>
           </View>
         </View>
@@ -240,7 +240,7 @@ export default function HowDidItGoScreen() {
           <Text style={styles.tipsTitle}>Tips for your next evaluation</Text>
           <View style={styles.tip}>
             <Text style={styles.tipIcon}>📋</Text>
-            <Text style={styles.tipText}>Bring a video of your child's behaviors at home — evaluators can't always see everything in one session</Text>
+            <Text style={styles.tipText}>Bring a video of your child's behaviors at home. Evaluators can't always see everything in one session</Text>
           </View>
           <View style={styles.tip}>
             <Text style={styles.tipIcon}>🏥</Text>

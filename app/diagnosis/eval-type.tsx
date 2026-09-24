@@ -26,7 +26,7 @@ const OPTIONS = [
   {
     id: 'help-me-decide',
     emoji: '🤔',
-    title: "I'm not sure — help me decide",
+    title: "I'm not sure, help me decide",
     desc: 'Answer a few quick questions and we\'ll give you a recommendation.',
   },
 ];
@@ -120,10 +120,10 @@ export default function EvalTypeScreen() {
             <View style={styles.tipContent}>
               <Text style={styles.tipTitle}>Did you know your school may offer evaluations?</Text>
               <Text style={styles.tipBody}>
-                Some districts provide free developmental evaluations — but not all.
+                Some districts provide free developmental evaluations, but not all.
               </Text>
               <View style={styles.tipComingSoon}>
-                <Text style={styles.tipComingSoonText}>→ Check if your school offers this — coming soon!</Text>
+                <Text style={styles.tipComingSoonText}>→ Check if your school offers this, coming soon!</Text>
               </View>
             </View>
           </View>

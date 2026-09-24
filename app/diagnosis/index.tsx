@@ -88,7 +88,7 @@ export default function DiagnosisIntroScreen() {
             {childName ? `Let's figure out ${childName}'s next step together.` : "Let's figure out your next step together."}
           </Text>
           <Text style={styles.welcomeBody}>
-            Getting a diagnosis can feel like a maze — especially when you don't know where to start. This pathway will walk you through it one step at a time, no jargon, no pressure.
+            Getting a diagnosis can feel like a maze, especially when you don't know where to start. This pathway will walk you through it one step at a time, no jargon, no pressure.
           </Text>
         </View>
 
@@ -166,7 +166,7 @@ export default function DiagnosisIntroScreen() {
             { num: 2, title: 'Choose your evaluation type', desc: 'Telehealth, in-person, or we help you decide.' },
             { num: 3, title: 'Find an evaluator', desc: 'A filtered list of providers that match your situation.' },
             { num: 4, title: 'Schedule your appointment', desc: 'Track your date so nothing falls through the cracks.' },
-            { num: 5, title: 'Get your results', desc: 'We walk you through what comes next — either way.' },
+            { num: 5, title: 'Get your results', desc: 'We walk you through what comes next, either way.' },
           ].map((item) => (
             <View key={item.num} style={styles.overviewRow}>
               <View style={styles.overviewNumBubble}>

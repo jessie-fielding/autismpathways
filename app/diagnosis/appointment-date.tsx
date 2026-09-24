@@ -113,7 +113,7 @@ export default function AppointmentDateScreen() {
               activeOpacity={0.8}
             >
               <Text style={styles.optionIcon}>📅</Text>
-              <Text style={styles.optionTitle}>Yes — I have a date</Text>
+              <Text style={styles.optionTitle}>Yes, I have a date</Text>
               <Text style={styles.optionDesc}>Add it and we'll track it for you.</Text>
             </TouchableOpacity>
 
@@ -196,7 +196,7 @@ export default function AppointmentDateScreen() {
             <View style={styles.infoTextBox}>
               <Text style={styles.infoTitle}>You're almost there.</Text>
               <Text style={styles.infoDesc}>
-                Once your appointment is scheduled, the hardest part is behind you. The evaluation itself is just observation and conversation — your child doesn't need to prepare.
+                Once your appointment is scheduled, the hardest part is behind you. The evaluation itself is just observation and conversation. Your child doesn't need to prepare.
               </Text>
             </View>
           </View>

@@ -125,7 +125,7 @@ export default function HelpMeDecideScreen() {
                 <Text style={styles.reasonsTitle}>Why we suggest this:</Text>
                 {isTelehealth ? (
                   <>
-                    <Text style={styles.reasonItem}>✓ Faster scheduling — often within weeks</Text>
+                    <Text style={styles.reasonItem}>✓ Faster scheduling, often within weeks</Text>
                     <Text style={styles.reasonItem}>✓ No travel required</Text>
                     <Text style={styles.reasonItem}>✓ Fully valid for autism diagnosis</Text>
                     <Text style={styles.reasonItem}>✓ Works well for school-age children</Text>
@@ -146,7 +146,7 @@ export default function HelpMeDecideScreen() {
                 </Text>
               </TouchableOpacity>
 
-              <Text style={styles.orText}>— or change your mind —</Text>
+              <Text style={styles.orText}>or change your mind</Text>
 
               <TouchableOpacity
                 style={styles.secondaryBtn}
