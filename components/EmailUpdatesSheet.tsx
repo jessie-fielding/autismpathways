@@ -79,6 +79,16 @@ export default function EmailUpdatesSheet({ visible, source, onClose }: Props) {
       trackEmailConsentAnswered(true, source);
       trackEmailTopicsChosen(topics.length);
     } catch {}
+    // Send the address + topics to the backend so there is an actual, exportable
+    // subscriber list (the consent above is device-only). Best-effort: a failure
+    // here never blocks the opt-in.
+    try {
+      await fetch('https://inu3nb5lrfvftfyiwprftqshpy0zcegu.lambda-url.us-east-2.on.aws/api/email-consent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), topics, source, appName: 'Autism Pathways' }),
+      });
+    } catch {}
     setSaving(false);
     onClose(true);
   }, [email, topics, source, onClose]);

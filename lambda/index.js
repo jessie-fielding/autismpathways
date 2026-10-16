@@ -910,6 +910,41 @@ exports.handler = async (event) => {
     }
   }
 
+  // ── Email updates consent ─────────────────────────────────────────────────────
+  // A user opted in to email updates in the app. We store the address + chosen
+  // topics here so there is an actual, exportable list (the in-app consent is
+  // otherwise local-only). No child data is ever included. No auth: the user is
+  // explicitly providing their own address with consent.
+  if (path === '/api/email-consent' && method === 'POST') {
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const email = (body.email || '').toString().trim().toLowerCase().slice(0, 160);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return respond(400, { error: 'A valid email is required.' });
+    const topics = Array.isArray(body.topics) ? body.topics.map(t => String(t).slice(0, 40)).slice(0, 20) : [];
+    const source = (body.source || '').toString().slice(0, 30);
+    const appName = (body.appName || 'Autism Pathways').toString().slice(0, 40);
+    try {
+      const key = 'email_subscribers';
+      const data = dbParse(await dbGet(key)) || { subscribers: [] };
+      const now = new Date().toISOString();
+      const existing = data.subscribers.find(s => s.email === email);
+      if (existing) {
+        existing.topics = topics;
+        existing.appName = appName;
+        if (source) existing.source = source;
+        existing.updatedAt = now;
+      } else {
+        data.subscribers.unshift({ email, topics, source, appName, consentedAt: now });
+      }
+      if (data.subscribers.length > 100000) data.subscribers.splice(100000);
+      await dbPut(key, data);
+      return respond(200, { ok: true });
+    } catch (e) {
+      console.error('email-consent error:', e?.message);
+      return respond(500, { error: 'Could not save your preference. Please try again.' });
+    }
+  }
+
   // ── Auth: Me ─────────────────────────────────────────────────────────────────
   if (path === '/api/me' && method === 'GET') {
     const token = extractBearer(event);
