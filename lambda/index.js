@@ -12,6 +12,9 @@ const ssm     = new SSMClient({ region: 'us-east-2' });
 const cognito = new CognitoIdentityProviderClient({ region: 'us-east-2' });
 const s3      = new S3Client({ region: 'us-east-2' });
 const TABLE   = 'autism-pathways-users';
+// Where admin alerts go (provider sign-ups and submissions, Safe Space reports,
+// hardship applications, claims, Policy Watch). Still sent FROM contact@.
+const ADMIN_ALERT_EMAIL = 'jfielding@violetbridgefoundation.org';
 const BUCKET  = 'ap-documents-988261628792-us-east-2-an';
 
 // ─── Cloud backup kill switch ─────────────────────────────────────────────────
@@ -582,7 +585,7 @@ async function runPolicyCheck() {
       const ses = new SESClient({ region: 'us-east-1' });
       await ses.send(new SendEmailCommand({
         Source: 'contact@autismpathways.app',
-        Destination: { ToAddresses: ['contact@autismpathways.app'] },
+        Destination: { ToAddresses: [ADMIN_ALERT_EMAIL] },
         Message: {
           Subject: { Data: `🛡️ Policy Watch flagged ${flagged.length} possible update(s) to review` },
           Body: { Text: { Data: [
@@ -651,7 +654,10 @@ async function sendWeeklyPromptPush() {
   if (uniqueTokens.length === 0) return { sent: 0, promptId };
 
   // Expo accepts up to 100 messages per request.
-  let sent = 0;
+  // `sent` = handed to Expo. `accepted`/`rejected` = what Expo actually said, so a
+  // silent delivery failure (bad credentials, dead tokens) shows up in the logs.
+  let sent = 0, accepted = 0, rejected = 0;
+  const errorCounts = {};
   for (let i = 0; i < uniqueTokens.length; i += 100) {
     const batch = uniqueTokens.slice(i, i + 100).map((to) => ({
       to,
@@ -666,11 +672,31 @@ async function sendWeeklyPromptPush() {
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(batch),
       });
-      await res.json().catch(() => ({}));
+      const json = await res.json().catch(() => ({}));
       sent += batch.length;
-    } catch (e) { console.error('[WeeklyPush] batch failed:', e?.message); }
+      if (Array.isArray(json?.data)) {
+        for (const t of json.data) {
+          if (t?.status === 'ok') accepted++;
+          else {
+            rejected++;
+            const k = t?.details?.error || t?.message || 'unknown';
+            errorCounts[k] = (errorCounts[k] || 0) + 1;
+          }
+        }
+      } else {
+        // Request-level failure: Expo rejected the whole batch.
+        rejected += batch.length;
+        const k = `http_${res.status}:${(json?.errors?.[0]?.code || json?.errors?.[0]?.message || 'no_ticket_data')}`;
+        errorCounts[k] = (errorCounts[k] || 0) + batch.length;
+      }
+    } catch (e) {
+      console.error('[WeeklyPush] batch failed:', e?.message);
+      rejected += batch.length;
+      errorCounts.request_failed = (errorCounts.request_failed || 0) + batch.length;
+    }
   }
-  return { sent, promptId };
+  if (rejected > 0) console.warn('[WeeklyPush] Expo rejected some pushes:', JSON.stringify(errorCounts));
+  return { sent, accepted, rejected, errorCounts, promptId };
 }
 
 // ─── Lambda handler ───────────────────────────────────────────────────────────
@@ -1478,16 +1504,33 @@ exports.handler = async (event) => {
     try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
     let body;
     try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
-    const { type, id, reason } = body;
+    const { type, id, reason, postId } = body;
     if (!type || !id) return respond(400, { error: 'type and id required.' });
     try {
       // Save report to DynamoDB
       const item = await dbGet('forum_reports');
       const data = dbParse(item) || { reports: [] };
+      // Snapshot the reported content so a reviewer sees exactly what was flagged,
+      // even if it is edited or removed later.
+      let snapshot = null;
+      try {
+        if (type === 'post') {
+          const pd = dbParse(await dbGet('forum_posts'));
+          const p = (pd?.posts || []).find(x => x.id === id);
+          if (p) snapshot = { postId: p.id, title: p.title || '', body: String(p.body || '').slice(0, 2000), authorDisplay: p.authorDisplay || '', authorSub: p.authorSub || '' };
+        } else if (type === 'comment' && postId) {
+          const cd = dbParse(await dbGet(`forum_comments:${postId}`));
+          const c = (cd?.comments || []).find(x => x.id === id);
+          if (c) snapshot = { postId, body: String(c.body || '').slice(0, 2000), authorDisplay: c.authorDisplay || '', authorSub: c.authorSub || '' };
+        }
+      } catch (_) {}
       data.reports.unshift({
-        id: `rpt_${Date.now()}`,
+        id: `rpt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         type,
         contentId: id,
+        postId: snapshot?.postId || postId || (type === 'post' ? id : null),
+        snapshot,
+        status: 'open',
         reason: reason || 'No reason given',
         reportedBy: user.sub,
         reportedAt: new Date().toISOString()
@@ -1501,7 +1544,7 @@ exports.handler = async (event) => {
       try {
         await ses.send(new SendEmailCommand({
           Source: 'contact@autismpathways.app',
-          Destination: { ToAddresses: ['contact@autismpathways.app'] },
+          Destination: { ToAddresses: [ADMIN_ALERT_EMAIL] },
           Message: {
             Subject: { Data: `[AP Forum] Content Reported: ${type} ${id}` },
             Body: {
@@ -1515,6 +1558,11 @@ exports.handler = async (event) => {
         // Email failure is non-fatal — report is still saved
         console.error('[SES] send failed:', sesErr?.name, sesErr?.message, JSON.stringify(sesErr));
       }
+      // Push notification to admin so reports get reviewed quickly
+      await sendAdminPush(
+        '🚩 Safe Space report',
+        `A ${type === 'comment' ? 'comment' : 'post'} was reported and needs review.`
+      );
 
       return respond(200, { success: true });
     } catch(e) {
@@ -2013,7 +2061,7 @@ exports.handler = async (event) => {
         const ses = new SESClient({ region: 'us-east-1' });
         await ses.send(new SendEmailCommand({
           Source: 'contact@autismpathways.app',
-          Destination: { ToAddresses: ['contact@autismpathways.app'] },
+          Destination: { ToAddresses: [ADMIN_ALERT_EMAIL] },
           Message: {
             Subject: { Data: '🏥 New Provider Submission — Review Required' },
             Body: { Text: { Data: [
@@ -2139,7 +2187,7 @@ exports.handler = async (event) => {
         const ses = new SESClient({ region: 'us-east-1' });
         await ses.send(new SendEmailCommand({
           Source: 'contact@autismpathways.app',
-          Destination: { ToAddresses: ['contact@autismpathways.app'] },
+          Destination: { ToAddresses: [ADMIN_ALERT_EMAIL] },
           Message: {
             Subject: { Data: '💜 New Hardship Application — Review Required' },
             Body: { Text: { Data: [
@@ -2190,6 +2238,46 @@ exports.handler = async (event) => {
       const data = dbParse(item) || { reports: [] };
       return respond(200, { reports: data.reports || [] });
     } catch(e) { return respond(500, { error: 'Failed to fetch reports.' }); }
+  }
+
+  // PUT /api/admin/forum-reports/:id  — mark a report resolved or dismissed
+  if (path.startsWith('/api/admin/forum-reports/') && method === 'PUT') {
+    const admin = await verifyAdmin(event);
+    if (!admin) return respond(403, { error: 'Admin only.' });
+    const reportId = path.replace('/api/admin/forum-reports/', '');
+    let body;
+    try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
+    const { status } = body;
+    if (!['open', 'resolved', 'dismissed'].includes(status)) return respond(400, { error: "status must be 'open', 'resolved' or 'dismissed'" });
+    try {
+      const item = await dbGet('forum_reports');
+      const data = dbParse(item) || { reports: [] };
+      const idx = data.reports.findIndex(r => r.id === reportId);
+      if (idx === -1) return respond(404, { error: 'Report not found.' });
+      data.reports[idx] = { ...data.reports[idx], status, reviewedAt: new Date().toISOString() };
+      await dbPut('forum_reports', data);
+      return respond(200, { success: true });
+    } catch(e) { return respond(500, { error: 'Failed to update report.' }); }
+  }
+
+  // DELETE /api/admin/forum-comments/:postId/:commentId  — remove one comment (and its replies)
+  if (path.startsWith('/api/admin/forum-comments/') && method === 'DELETE') {
+    const admin = await verifyAdmin(event);
+    if (!admin) return respond(403, { error: 'Admin only.' });
+    const [postId, commentId] = path.replace('/api/admin/forum-comments/', '').split('/');
+    if (!postId || !commentId) return respond(400, { error: 'postId and commentId required.' });
+    try {
+      const data = dbParse(await dbGet(`forum_comments:${postId}`));
+      const comments = Array.isArray(data?.comments) ? data.comments : [];
+      const kept = comments.filter(c => c.id !== commentId && c.parentId !== commentId);
+      await dbPut(`forum_comments:${postId}`, { comments: kept });
+      const postsData = dbParse(await dbGet('forum_posts'));
+      if (Array.isArray(postsData?.posts)) {
+        const idx = postsData.posts.findIndex(p => p.id === postId);
+        if (idx >= 0) { postsData.posts[idx].commentCount = kept.length; await dbPut('forum_posts', { posts: postsData.posts }); }
+      }
+      return respond(200, { success: true, deleted: comments.length - kept.length });
+    } catch(e) { return respond(500, { error: 'Failed to delete comment.' }); }
   }
 
   // ── Admin: Forum Posts (all + admin delete) ──────────────────────────────────
@@ -2475,7 +2563,7 @@ exports.handler = async (event) => {
           const ses = new SESClient({ region: 'us-east-1' });
           await ses.send(new SendEmailCommand({
             Source: 'contact@autismpathways.app',
-            Destination: { ToAddresses: ['contact@autismpathways.app'] },
+            Destination: { ToAddresses: [ADMIN_ALERT_EMAIL] },
             Message: {
               Subject: { Data: '🏥 New Provider Ready to Connect — Action Required' },
               Body: { Text: { Data: [
@@ -2501,6 +2589,25 @@ exports.handler = async (event) => {
         );
       } else if (idx < 0) {
         // New provider registered but not open to connect yet
+        try {
+          const { SESClient, SendEmailCommand } = require('@aws-sdk/client-ses');
+          const ses = new SESClient({ region: 'us-east-1' });
+          await ses.send(new SendEmailCommand({
+            Source: 'contact@autismpathways.app',
+            Destination: { ToAddresses: [ADMIN_ALERT_EMAIL] },
+            Message: {
+              Subject: { Data: '📝 New Provider Signed Up' },
+              Body: { Text: { Data: [
+                'A provider created a profile (not yet open to connect).',
+                '',
+                `Name: ${providerName}`,
+                `Specialty: ${specialty}`,
+                `State: ${state || 'Not set'}`,
+                `Email: ${user.email}`,
+              ].join('\n') } }
+            }
+          }));
+        } catch(sesErr) { console.error('[SES] new provider notify failed:', sesErr?.name, sesErr?.message); }
         await sendAdminPush(
           '📝 New Provider Signed Up',
           `${practiceName || providerName} created a provider profile. Review in Admin Dashboard.`
@@ -2549,7 +2656,7 @@ exports.handler = async (event) => {
           const ses = new SESClient({ region: 'us-east-1' });
           await ses.send(new SendEmailCommand({
             Source: 'contact@autismpathways.app',
-            Destination: { ToAddresses: ['contact@autismpathways.app'] },
+            Destination: { ToAddresses: [ADMIN_ALERT_EMAIL] },
             Message: {
               Subject: { Data: '📡 Provider Now Open to Connect' },
               Body: { Text: { Data: `${providers[idx].providerName} (${providers[idx].userEmail}) has turned on Open to Connect.` } }
@@ -2741,7 +2848,7 @@ exports.handler = async (event) => {
       try {
         await ses.send(new SendEmailCommand({
           Source: 'contact@autismpathways.app',
-          Destination: { ToAddresses: ['contact@autismpathways.app'] },
+          Destination: { ToAddresses: [ADMIN_ALERT_EMAIL] },
           Message: {
             Subject: { Data: `[AP] New Connection Request — ${requesterName} → ${providerName || providerId}` },
             Body: { Text: { Data: emailBody } }
@@ -3001,9 +3108,8 @@ exports.handler = async (event) => {
 
   // PUT /api/admin/providers/:id/verify  — approve or reject provider verification
   if (path.match(/^\/api\/admin\/providers\/[^/]+\/verify$/) && method === 'PUT') {
-    const token = extractBearer(event);
-    if (!token) return respond(401, { error: 'Auth required.' });
-    try { await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
+    const admin = await verifyAdmin(event);
+    if (!admin) return respond(403, { error: 'Admin only.' });
     const provId = path.split('/')[4];
     let body;
     try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
@@ -3101,7 +3207,7 @@ exports.handler = async (event) => {
         const ses = new SESClient({ region: 'us-east-1' });
         await ses.send(new SendEmailCommand({
           Source: 'contact@autismpathways.app',
-          Destination: { ToAddresses: ['contact@autismpathways.app'] },
+          Destination: { ToAddresses: [ADMIN_ALERT_EMAIL] },
           Message: {
             Subject: { Data: `📋 Provider Claim Request — ${listingName || listingId}` },
             Body: { Text: { Data: [
@@ -3176,9 +3282,8 @@ exports.handler = async (event) => {
 
   // GET /api/admin/providers/claims  — list pending claims for admin review
   if (path === '/api/admin/providers/claims' && method === 'GET') {
-    const token = extractBearer(event);
-    if (!token) return respond(401, { error: 'Auth required.' });
-    try { await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
+    const admin = await verifyAdmin(event);
+    if (!admin) return respond(403, { error: 'Admin only.' });
     try {
       const item = await dbGet('admin_provider_claims');
       const data = dbParse(item) || { claims: [] };
@@ -3188,9 +3293,8 @@ exports.handler = async (event) => {
 
   // PUT /api/admin/providers/claims/:claimId  — approve or deny a claim
   if (path.startsWith('/api/admin/providers/claims/') && method === 'PUT') {
-    const token = extractBearer(event);
-    if (!token) return respond(401, { error: 'Auth required.' });
-    try { await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
+    const admin = await verifyAdmin(event);
+    if (!admin) return respond(403, { error: 'Admin only.' });
     const claimId = path.split('/').pop();
     let body;
     try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
@@ -3216,7 +3320,12 @@ exports.handler = async (event) => {
     const { pushToken } = body;
     if (!pushToken) return respond(400, { error: 'pushToken required.' });
     try {
-      await dbPut('admin_push_tokens', { tokens: [pushToken], updatedAt: new Date().toISOString() });
+      // Keep up to 5 admin devices (newest first) so signing in on a second
+      // device does not silently stop alerts on the first.
+      const existingTok = dbParse(await dbGet('admin_push_tokens').catch(() => null));
+      const prior = Array.isArray(existingTok?.tokens) ? existingTok.tokens : [];
+      const tokens = [pushToken, ...prior.filter(t => t !== pushToken)].slice(0, 5);
+      await dbPut('admin_push_tokens', { tokens, updatedAt: new Date().toISOString() });
       return respond(200, { success: true });
     } catch(e) { return respond(500, { error: 'Could not save push token.' }); }
   }

@@ -238,7 +238,7 @@ export default function PostDetailScreen() {
             try {
               const res = await lambdaFetch(`${API_BASE}/api/forum/report`, {
                 method: 'POST',
-                body: JSON.stringify({ type: 'comment', id: comment.id, reason: 'User reported' }),
+                body: JSON.stringify({ type: 'comment', id: comment.id, postId, reason: 'User reported' }),
               });
               if (res.ok) showToast('Reported. Thank you 💙');
               else showToast('Could not submit report. Please try again.');
