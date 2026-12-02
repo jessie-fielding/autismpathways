@@ -74,6 +74,20 @@ export default function PostDetailScreen() {
     toastTimer.current = setTimeout(() => setToast(''), 2400);
   };
 
+  // A saved session can outlive its refresh token (e.g. after a long break from
+  // the app). lambdaFetch throws { tokenExpired } in that case, so send the
+  // parent to sign in again instead of showing a raw "Invalid token" error.
+  const promptSignInAgain = () => {
+    Alert.alert(
+      'Session expired',
+      'Your session has expired. Please sign in again to continue.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Sign In', onPress: () => router.replace('/') },
+      ]
+    );
+  };
+
   // Mount only — loadData runs on every focus, and re-counting a read each time
   // the user backs out of a reply would inflate the view step of the funnel.
   useEffect(() => { logScreenView('safe_space_post_detail'); trackSafeSpacePostViewed(); }, []);
@@ -113,9 +127,8 @@ export default function PostDetailScreen() {
     }
     setSubmitting(true);
     try {
-      const res = await fetch(`${API_BASE}/api/forum/comments`, {
+      const res = await lambdaFetch(`${API_BASE}/api/forum/comments`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           postId,
           body: commentText.trim(),
@@ -134,8 +147,9 @@ export default function PostDetailScreen() {
         const err = await res.json();
         showToast(err.error || 'Could not post comment.');
       }
-    } catch {
-      showToast('Network error. Please try again.');
+    } catch (e: any) {
+      if (e?.tokenExpired) promptSignInAgain();
+      else showToast('Network error. Please try again.');
     }
     setSubmitting(false);
   };
@@ -153,13 +167,24 @@ export default function PostDetailScreen() {
         ? { ...c, heartCount: c.heartCount + (alreadyHearted ? -1 : 1) }
         : c
     ));
+    const undoHeart = () => {
+      setHeartedComments(heartedComments);
+      setComments(prev => prev.map(c =>
+        c.id === comment.id
+          ? { ...c, heartCount: c.heartCount + (alreadyHearted ? 1 : -1) }
+          : c
+      ));
+    };
     try {
-      await fetch(`${API_BASE}/api/forum/heart`, {
+      const res = await lambdaFetch(`${API_BASE}/api/forum/heart`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ type: 'comment', id: comment.id, postId }),
       });
-    } catch {}
+      if (!res.ok) undoHeart();
+    } catch (e: any) {
+      undoHeart();
+      if (e?.tokenExpired) promptSignInAgain();
+    }
   };
 
   const reportPost = async () => {
@@ -179,20 +204,15 @@ export default function PostDetailScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await fetch(`${AP_API_BASE}/api/forum-reports`, {
+              const res = await lambdaFetch(`${API_BASE}/api/forum/report`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: JSON.stringify({
-                  postId: post.id,
-                  postTitle: post.title,
-                  postBody: post.body,
-                  authorDisplay: post.authorDisplay,
-                  reason: 'User reported',
-                }),
+                body: JSON.stringify({ type: 'post', id: post.id, reason: 'User reported' }),
               });
-              showToast('Reported. Thank you 💙');
-            } catch {
-              showToast('Could not submit report. Please try again.');
+              if (res.ok) showToast('Reported. Thank you 💙');
+              else showToast('Could not submit report. Please try again.');
+            } catch (e: any) {
+              if (e?.tokenExpired) promptSignInAgain();
+              else showToast('Could not submit report. Please try again.');
             }
           },
         },
@@ -216,13 +236,16 @@ export default function PostDetailScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await fetch(`${API_BASE}/api/forum/report`, {
+              const res = await lambdaFetch(`${API_BASE}/api/forum/report`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                 body: JSON.stringify({ type: 'comment', id: comment.id, reason: 'User reported' }),
               });
-              showToast('Reported. Thank you 💙');
-            } catch {}
+              if (res.ok) showToast('Reported. Thank you 💙');
+              else showToast('Could not submit report. Please try again.');
+            } catch (e: any) {
+              if (e?.tokenExpired) promptSignInAgain();
+              else showToast('Could not submit report. Please try again.');
+            }
           },
         },
       ]
