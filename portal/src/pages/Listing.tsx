@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { getProviderMe, saveProvider, type ProviderProfile } from '../api';
+import { getProviderMe, saveProvider, uploadListingPhoto, type ProviderProfile } from '../api';
 import { track } from '../analytics';
 
 const EMPTY: ProviderProfile = {
   providerName: '', practiceName: '', specialty: '', state: '', city: '', county: '',
   email: '', phone: '', website: '', bio: '', hoursText: '', agesServed: '',
   languages: [], insurances: [], acceptingNew: true, medicaidAccepted: false,
-  telehealth: false, openToConnect: false, logoUrl: null, audiences: ['autism'],
+  telehealth: false, openToConnect: false, logoUrl: null, bannerUrl: null, audiences: ['autism'],
 };
 
 function Field({ label, value, onChange, placeholder, full, type = 'text' }: {
@@ -30,6 +30,47 @@ function Toggle({ title, sub, checked, onChange }: { title: string; sub: string;
         <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
         <span className="slider" />
       </label>
+    </div>
+  );
+}
+
+// One photo slot: shows the current photo (or a placeholder), and uploads a new one.
+function PhotoSlot({ kind, title, hint, url, onChange }: {
+  kind: 'logo' | 'banner'; title: string; hint: string; url: string | null | undefined; onChange: (url: string | null) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const inputId = `photo-${kind}`;
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setError('');
+    setBusy(true);
+    try {
+      onChange(await uploadListingPhoto(file, kind));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not upload that image.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className={`photo-slot ${kind}`}>
+      <div className="photo-preview">
+        {url ? <img src={url} alt={`Current ${title.toLowerCase()}`} /> : <span>{kind === 'logo' ? 'No logo yet' : 'No banner photo yet'}</span>}
+      </div>
+      <div className="photo-meta">
+        <b>{title}</b>
+        <span>{hint}</span>
+        <div className="photo-actions">
+          <label htmlFor={inputId} className={`btn btn-ghost btn-inline photo-btn${busy ? ' disabled' : ''}`}>
+            {busy ? 'Uploading…' : url ? 'Replace' : 'Upload'}
+          </label>
+          <input id={inputId} className="photo-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy}
+            onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+          {url && !busy && <button type="button" className="link-btn" onClick={() => onChange(null)}>Remove</button>}
+        </div>
+        {error && <div className="photo-error" role="alert">{error}</div>}
+      </div>
     </div>
   );
 }
@@ -83,12 +124,15 @@ export default function Listing() {
       const toList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
       await saveProvider({
         ...form,
+        logoUrl: form.logoUrl || '',
+        bannerUrl: form.bannerUrl || '',
         deviceId: deviceId || `web_${user?.sub || ''}`,
         languages: toList(langText),
         insurances: toList(insText),
       });
       track('provider_listing_saved', {
         has_logo: !!form.logoUrl,
+        has_banner: !!form.bannerUrl,
         open_to_connect: !!form.openToConnect,
         has_bio: !!(form.bio || '').trim(),
       });
@@ -119,6 +163,17 @@ export default function Listing() {
         </div>
         <p className="page-sub">This is how families find you in the Autism Pathways directory.</p>
         <span className={`vbadge ${vClass}`}>{vLabel}</span>
+
+        <div className="section">
+          <div className="section-label">Photos</div>
+          <p className="hint" style={{ marginTop: -8, marginBottom: 14 }}>
+            These appear on your card and profile in the app. Remember to save your listing after uploading.
+          </p>
+          <PhotoSlot kind="logo" title="Logo" hint="Square works best, at least 400 by 400. JPG, PNG or WebP, up to 5 MB."
+            url={form.logoUrl} onChange={set('logoUrl')} />
+          <PhotoSlot kind="banner" title="Banner photo" hint="A wide photo of your space or team, around 1200 by 500. Avoid photos of children or clients."
+            url={form.bannerUrl} onChange={set('bannerUrl')} />
+        </div>
 
         <div className="section">
           <div className="section-label">Basics</div>

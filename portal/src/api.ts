@@ -181,6 +181,7 @@ export interface ProviderProfile {
   telehealth?: boolean;
   openToConnect?: boolean;
   logoUrl?: string | null;
+  bannerUrl?: string | null;
   verificationStatus?: string;
   audiences?: string[]; // which apps this provider appears in: autism | disability | adult
 }
@@ -200,6 +201,27 @@ export async function saveProvider(payload: ProviderProfile): Promise<void> {
     const e = await res.json().catch(() => ({}));
     throw new Error(e.error || (res.status === 401 ? 'Your session expired. Please sign in again.' : 'Could not save your listing. Please try again.'));
   }
+}
+
+// ── Listing photos ────────────────────────────────────────────────────────────
+// Asks the backend for a one-time upload link, sends the file straight to
+// storage, and returns the public address to save on the listing.
+export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+export async function uploadListingPhoto(file: File, kind: 'logo' | 'banner'): Promise<string> {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('Please choose a JPG, PNG or WebP image.');
+  if (file.size > MAX_PHOTO_BYTES) throw new Error('That image is over 5 MB. Please choose a smaller one.');
+  const res = await authedFetch('/api/providers/logo-upload-url', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contentType: file.type, kind }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.uploadUrl || !data.publicUrl) {
+    throw new Error(data.error || (res.status === 401 ? 'Your session expired. Please sign in again.' : 'Could not start the upload. Please try again.'));
+  }
+  const put = await fetch(data.uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
+  if (!put.ok) throw new Error('The upload did not finish. Please try again.');
+  return data.publicUrl as string;
 }
 
 // ── Connection requests (warm intake leads) ───────────────────────────────────

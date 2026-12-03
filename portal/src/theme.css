@@ -201,3 +201,24 @@ a { color: var(--purple); text-decoration: none; }
 .tier.popular .choose { background: var(--purple); color: var(--white); }
 .tier .choose:disabled { opacity: 0.9; cursor: default; border-color: var(--border); background: var(--lavender-2); color: var(--text-light); }
 .billing-note { font-size: 13px; color: var(--text-light); text-align: center; margin-top: 20px; }
+
+/* Listing photos */
+.photo-slot { display: flex; gap: 16px; align-items: flex-start; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.photo-slot:last-child { border-bottom: none; padding-bottom: 0; }
+.photo-preview {
+  flex-shrink: 0; background: var(--lavender-2); border: 1px dashed var(--border); border-radius: 14px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; text-align: center; font-size: 12px; color: var(--text-mid); padding: 6px;
+}
+.photo-slot.logo .photo-preview { width: 96px; height: 96px; }
+.photo-slot.banner .photo-preview { width: 200px; height: 84px; }
+.photo-preview img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 8px; }
+.photo-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.photo-meta b { color: var(--text); }
+.photo-meta span { color: var(--text-mid); font-size: 13px; line-height: 1.45; }
+.photo-actions { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+.photo-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 20px; cursor: pointer; }
+.photo-btn.disabled { opacity: 0.55; pointer-events: none; }
+.photo-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.photo-input:focus-visible + .link-btn, .photo-actions:focus-within .photo-btn { outline: 2px solid var(--purple); outline-offset: 2px; }
+.photo-error { color: var(--danger); font-size: 13px; margin-top: 6px; }
+@media (max-width: 560px) { .photo-slot { flex-direction: column; } .photo-slot.banner .photo-preview { width: 100%; height: 110px; } }

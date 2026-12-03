@@ -2475,7 +2475,7 @@ exports.handler = async (event) => {
     try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
     let body;
     try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
-    const { deviceId, providerName, practiceName, specialty, state, city, county, bio, medicaidAccepted, telehealth, acceptingNew, openToConnect, tags, phone, website, npiNumber, einNumber, credentialPhotoUrl, verificationStatus, logoUrl, hoursText, agesServed, languages, insurances, audiences } = body;
+    const { deviceId, providerName, practiceName, specialty, state, city, county, bio, medicaidAccepted, telehealth, acceptingNew, openToConnect, tags, phone, website, npiNumber, einNumber, credentialPhotoUrl, verificationStatus, logoUrl, bannerUrl, hoursText, agesServed, languages, insurances, audiences } = body;
     if (!providerName || !specialty) return respond(400, { error: 'providerName and specialty are required.' });
     try {
       const item = await dbGet('admin_registered_providers');
@@ -2508,7 +2508,11 @@ exports.handler = async (event) => {
         county: county || existing.county || null,
         phone: phone || existing.phone || null,
         website: website || existing.website || null,
-        logoUrl: logoUrl || existing.logoUrl || null,
+        // An empty string means the provider removed it; undefined means "leave as is".
+        logoUrl: logoUrl === '' ? null : (logoUrl || existing.logoUrl || null),
+        // Banner photos must be ones uploaded through our own upload link.
+        bannerUrl: (typeof bannerUrl === 'string' && bannerUrl.startsWith('https://ap-public-assets-988261628792-us-east-2.s3.us-east-2.amazonaws.com/banners/'))
+          ? bannerUrl : (bannerUrl === '' ? null : (existing.bannerUrl || null)),
         hoursText: hoursText || existing.hoursText || null,
         agesServed: agesServed || existing.agesServed || null,
         languages: Array.isArray(languages) ? languages : (existing.languages || []),
@@ -2727,6 +2731,7 @@ exports.handler = async (event) => {
           phone: p.phone || '',
           website: p.website || '',
           logoUrl: p.logoUrl || null,
+          bannerUrl: p.bannerUrl || null,
           hoursText: p.hoursText || null,
           agesServed: p.agesServed || null,
           languages: Array.isArray(p.languages) ? p.languages : [],
@@ -3357,10 +3362,17 @@ exports.handler = async (event) => {
     try { user = await cognitoGetUser(token); } catch(e) { return respond(401, { error: 'Invalid token.' }); }
     let body;
     try { body = JSON.parse(event.body || '{}'); } catch(e) { return respond(400, { error: 'Invalid JSON.' }); }
-    const contentType = String(body.contentType || 'image/jpeg');
-    const ext = contentType.includes('png') ? 'png' : 'jpg';
+    // The app sends { mimeType }, the web portal sends { contentType }. Reading only
+    // contentType signed every app upload as JPEG, so PNG uploads were rejected by S3.
+    const contentType = String(body.contentType || body.mimeType || 'image/jpeg').toLowerCase();
+    if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(contentType)) {
+      return respond(400, { error: 'Please upload a JPG, PNG or WebP image.' });
+    }
+    const ext = contentType.includes('png') ? 'png' : contentType.includes('webp') ? 'webp' : 'jpg';
     const ASSETS_BUCKET = 'ap-public-assets-988261628792-us-east-2';
-    const key = `logos/${user.sub}/logo_${Date.now()}.${ext}`;
+    // kind: 'logo' (square icon) or 'banner' (wide photo across the top of the listing)
+    const kind = body.kind === 'banner' ? 'banner' : 'logo';
+    const key = `${kind}s/${user.sub}/${kind}_${Date.now()}.${ext}`;
     try {
       const uploadUrl = await getSignedUrl(s3, new PutObjectCommand({ Bucket: ASSETS_BUCKET, Key: key, ContentType: contentType }), { expiresIn: 300 });
       const publicUrl = `https://${ASSETS_BUCKET}.s3.us-east-2.amazonaws.com/${key}`;

@@ -1,20 +1,32 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+/**
+ * Provider Directory
+ *
+ * Two steps:
+ *   1. "need"    — pick one or more kinds of help, what matters most, and where.
+ *   2. "results" — large profile cards. "For you" is exactly what was picked;
+ *                  "All providers" drops the filters; then one bubble per
+ *                  specialty, the picked ones first in the order they were picked.
+ *
+ * The choices are remembered on the device, so a returning family lands on
+ * their results. Everything here is free: there is no locked state.
+ */
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, FlatList, Linking, Alert, Animated, Modal,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput,
+  FlatList, Linking, Modal, Image, ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING, FONT_SIZES, RADIUS, SHADOWS } from '../../lib/theme';
 import { PROVIDERS, MEDICAL_PROVIDERS, Provider } from '../../lib/providerData';
-import { fetchLiveProviders, LiveProvider, LiveProvidersResponse } from '../../services/api';
-import { useIsPremium } from '../../hooks/useIsPremium';
-import NearMeButton from '../../components/NearMeButton';
-import {trackPaywallViewed, trackProviderDirectoryOpened, trackProviderDirectorySearched, trackProviderSearchNoResults, logScreenView, useScreenTime} from '../../lib/analytics';
+import { fetchLiveProviders, LiveProvider } from '../../services/api';
+import { useNearMeState } from '../../hooks/useNearMeState';
+import { trackProviderDirectoryOpened, trackProviderDirectorySearched, trackProviderSearchNoResults, logScreenView, useScreenTime } from '../../lib/analytics';
 
 const US_STATES = [
-  { code: 'ALL', name: 'All States' },
+  { code: 'ALL', name: 'Any state' },
   { code: 'AL', name: 'Alabama' }, { code: 'AK', name: 'Alaska' }, { code: 'AZ', name: 'Arizona' },
   { code: 'AR', name: 'Arkansas' }, { code: 'CA', name: 'California' }, { code: 'CO', name: 'Colorado' },
   { code: 'CT', name: 'Connecticut' }, { code: 'DE', name: 'Delaware' }, { code: 'FL', name: 'Florida' },
@@ -34,981 +46,739 @@ const US_STATES = [
   { code: 'WI', name: 'Wisconsin' }, { code: 'WY', name: 'Wyoming' }, { code: 'DC', name: 'Washington D.C.' },
 ];
 
-const SPECIALTY_TABS = ['All', 'ABA Therapy', 'Speech & OT', 'Psychiatry', 'Advocacy', 'National Directory', 'Medical'] as const;
-type SpecialtyTab = typeof SPECIALTY_TABS[number];
+// ── Kinds of help (these are the specialties the directory data actually has) ──
+type Need = 'ABA Therapy' | 'Speech & OT' | 'Psychiatry' | 'Advocacy' | 'Medical' | 'National Directory';
+const NEEDS: { id: Need; label: string; icon: keyof typeof Ionicons.glyphMap; tint: string; ink: string }[] = [
+  { id: 'ABA Therapy',        label: 'ABA therapy',          icon: 'extension-puzzle-outline', tint: COLORS.lavender, ink: COLORS.purpleDark },
+  { id: 'Speech & OT',        label: 'Speech and OT',        icon: 'chatbubbles-outline',      tint: COLORS.mint,     ink: '#0A7A5A' },
+  { id: 'Psychiatry',         label: 'Psychiatry',           icon: 'medkit-outline',           tint: COLORS.yellow,   ink: '#7A6020' },
+  { id: 'Advocacy',           label: 'Advocacy',             icon: 'people-outline',           tint: COLORS.blue,     ink: '#2C5F8A' },
+  { id: 'Medical',            label: 'Doctors and dentists', icon: 'pulse-outline',            tint: COLORS.peach,    ink: '#9A4A1E' },
+  { id: 'National Directory', label: 'National resources',   icon: 'globe-outline',            tint: COLORS.lavender, ink: COLORS.purpleDark },
+];
+const NEED_BY_ID = Object.fromEntries(NEEDS.map((n) => [n.id, n])) as Record<Need, typeof NEEDS[number]>;
 
-const SPECIALTY_COLORS: Record<string, string> = {
-  'ABA Therapy':        COLORS.purple,
-  'Speech & OT':        COLORS.teal,
-  'Psychiatry':         '#E07B6A',
-  'Advocacy':           '#F59E0B',
-  'National Directory': '#6366F1',
-  'Medical':            '#10B981',
+type PrefId = 'accepting' | 'medicaid' | 'verified';
+const PREFS: { id: PrefId; label: string }[] = [
+  { id: 'accepting', label: 'Accepting new families' },
+  { id: 'medicaid',  label: 'Takes Medicaid' },
+  { id: 'verified',  label: 'Verified' },
+];
+
+const MEDICAL_TYPES = ['All', 'Pediatrician', 'Dentist', 'Orthodontist'] as const;
+type MedicalType = typeof MEDICAL_TYPES[number];
+
+const STORAGE_KEY = 'ap_provider_dir_choices_v2';
+const INK = COLORS.purpleDark;        // primary action colour (passes contrast on white)
+const MUTED = COLORS.textMid;         // small grey text that still passes contrast
+
+// ── One shape for every listing, whatever its source ─────────────────────────
+type Listing = {
+  key: string;
+  id: string;
+  name: string;
+  need: Need | null;          // null = a specialty we have no bubble for
+  specialtyLabel: string;
+  medicalType?: string;
+  states: string[];           // 'ALL' = nationwide
+  city: string;
+  accepting: boolean;
+  medicaid: boolean;
+  verified: boolean;
+  canConnect: boolean;        // provider is on the app and open to connection requests
+  county: string;
+  phone: string;
+  logoUrl: string;
+  bannerUrl: string;
+  blurb: string;
+  searchText: string;
+  facts: { label: string; value: string }[];
+  rank: number;               // lower shows first
 };
 
-const SPECIALTY_EMOJIS: Record<string, string> = {
-  'ABA Therapy':        '🧩',
-  'Speech & OT':        '🗣️',
-  'Psychiatry':         '🧠',
-  'Advocacy':           '🤝',
-  'National Directory': '🌐',
-  'Medical':            '🏥',
+function toNeed(specialty: string | null | undefined): Need | null {
+  const s = (specialty || '').toLowerCase();
+  if (!s) return null;
+  if (s.includes('aba') || s.includes('behavior')) return 'ABA Therapy';
+  if (s.includes('speech') || s.includes('occupational') || /\bot\b/.test(s)) return 'Speech & OT';
+  if (s.includes('psych')) return 'Psychiatry';
+  if (s.includes('advoc')) return 'Advocacy';
+  if (s.includes('national')) return 'National Directory';
+  if (s.includes('medical') || s.includes('pediatric') || s.includes('dent')) return 'Medical';
+  return null;
+}
+
+function initialsOf(name: string): string {
+  const words = name.replace(/[^A-Za-z0-9 ]/g, ' ').split(' ').filter(Boolean);
+  return ((words[0]?.[0] || '') + (words[1]?.[0] || '')).toUpperCase() || '?';
+}
+
+function fromStatic(p: Provider): Listing {
+  const nationwide = p.states.includes('ALL');
+  const where = nationwide ? 'Nationwide' : (p.city ? `${p.city}, ${p.states[0]}` : p.states.slice(0, 3).join(', '));
+  return {
+    key: `s-${p.id}`, id: p.id, name: p.name,
+    need: p.specialty, specialtyLabel: NEED_BY_ID[p.specialty]?.label || p.specialty,
+    medicalType: p.medicalType, states: p.states, city: p.city || '',
+    accepting: !!p.acceptingPatients, medicaid: !!p.medicaidAccepted, verified: !!p.caregiverVerified,
+    canConnect: false, county: '', phone: p.phone || '', logoUrl: '', bannerUrl: '',
+    blurb: p.description || '',
+    searchText: `${p.name} ${p.type} ${p.description} ${(p.tags || []).join(' ')}`.toLowerCase(),
+    facts: [
+      { label: 'Type', value: p.type || 'Provider' },
+      { label: 'Location', value: where },
+      { label: 'Medicaid', value: p.medicaidAccepted ? 'Accepted' : 'Not listed' },
+    ],
+    rank: p.featured ? 2 : 3,
+  };
+}
+
+function fromLive(p: LiveProvider, canConnect: boolean): Listing {
+  const need = toNeed(p.specialty);
+  const state = p.state || '';
+  const nationwide = !state || state === 'National';
+  const where = nationwide ? 'Nationwide' : (p.city ? `${p.city}, ${state}` : state);
+  const facts: { label: string; value: string }[] = [];
+  if (p.agesServed) facts.push({ label: 'Ages', value: p.agesServed });
+  facts.push({ label: 'Location', value: where });
+  facts.push({ label: 'Medicaid', value: p.medicaidAccepted ? 'Accepted' : 'Not listed' });
+  if (p.telehealth) facts.push({ label: 'Telehealth', value: 'Offered' });
+  if (p.languages && p.languages.length) facts.push({ label: 'Languages', value: p.languages.join(', ') });
+  const name = p.practiceName || p.providerName || 'Provider';
+  return {
+    key: `l-${p.id}`, id: String(p.id), name,
+    need, specialtyLabel: need ? NEED_BY_ID[need].label : (p.specialty || 'Provider'),
+    states: nationwide ? ['ALL'] : [state], city: p.city || '',
+    accepting: !!p.acceptingNew, medicaid: !!p.medicaidAccepted,
+    verified: p.verificationStatus === 'verified' || p.source === 'admin_approved',
+    canConnect, county: p.county || '', phone: p.phone || '',
+    logoUrl: p.logoUrl || '', bannerUrl: (p as any).bannerUrl || '',
+    blurb: p.bio || (p as any).description || '',
+    searchText: `${name} ${p.providerName || ''} ${p.specialty || ''} ${p.bio || ''} ${(p.tags || []).join(' ')}`.toLowerCase(),
+    facts: facts.slice(0, 3),
+    rank: canConnect ? 0 : 1,
+  };
+}
+
+const STATIC_LISTINGS: Listing[] = [...PROVIDERS, ...MEDICAL_PROVIDERS].map(fromStatic);
+
+type Choices = {
+  needs: Need[];
+  prefs: Record<PrefId, boolean>;
+  where: 'near' | 'state';
+  state: string;   // 2-letter code or 'ALL'
+  city: string;    // only set by Near me
 };
+const DEFAULT_CHOICES: Choices = { needs: [], prefs: { accepting: false, medicaid: false, verified: false }, where: 'state', state: 'ALL', city: '' };
 
-const MEDICAL_TYPE_LABELS = ['All', 'Pediatrician', 'Dentist', 'Orthodontist'] as const;
-type MedicalType = typeof MEDICAL_TYPE_LABELS[number];
+type Bubble = 'you' | 'all' | Need;
 
-const ALL_PROVIDERS = [...PROVIDERS, ...MEDICAL_PROVIDERS];
-// Free users see only these 2 featured national providers per specialty
-const FREE_FEATURED_IDS = ALL_PROVIDERS
-  .filter(p => p.featured || p.states.includes('ALL'))
-  .slice(0, 6)
-  .map(p => p.id);
-
-// Providers registered through Provider Mode get the On the App! badge.
-// Loaded dynamically from AsyncStorage (ap_on_app_provider_ids key).
-let _onAppIds = new Set<string>();
-
-function ProviderCard({
-  provider,
-  onPress,
-  isPremium,
-  isLocked,
-  onAppIds,
-}: {
-  provider: Provider;
-  onPress: () => void;
-  isPremium: boolean;
-  isLocked: boolean;
-  onAppIds: Set<string>;
-}) {
-  const router = useRouter();
-  const isOnApp = onAppIds.has(provider.id);
-  const accentColor = SPECIALTY_COLORS[provider.specialty] || COLORS.purple;
-
+// ── Card ─────────────────────────────────────────────────────────────────────
+function ProviderCard({ item, onOpen, onConnect }: { item: Listing; onOpen: () => void; onConnect: () => void }) {
+  const look = item.need ? NEED_BY_ID[item.need] : NEEDS[0];
   return (
-    <TouchableOpacity
-      style={[styles.card, isLocked && styles.cardLocked]}
-      onPress={onPress}
-      activeOpacity={0.8}
-    >
-      {/* Left accent */}
-      <View style={[styles.cardAccent, { backgroundColor: accentColor }]} />
-
+    <View style={styles.card}>
+      {item.bannerUrl ? (
+        <Image source={{ uri: item.bannerUrl }} style={styles.banner} resizeMode="cover" accessibilityIgnoresInvertColors />
+      ) : (
+        <View style={[styles.banner, { backgroundColor: look.tint }]} />
+      )}
       <View style={styles.cardBody}>
-        {/* Top row */}
         <View style={styles.cardTopRow}>
-          <View style={[styles.cardAvatar, { backgroundColor: accentColor + '18' }]}>
-            <Text style={styles.cardEmoji}>{SPECIALTY_EMOJIS[provider.specialty] || '🏥'}</Text>
-          </View>
-          <View style={styles.cardTitleBlock}>
-            <Text style={styles.cardName} numberOfLines={2}>{provider.name}</Text>
-            <Text style={styles.cardType} numberOfLines={1}>{provider.type}</Text>
-          </View>
-          {isLocked && (
-            <View style={styles.lockBadge}>
-              <Text style={styles.lockIcon}>🔒</Text>
-            </View>
-          )}
-        </View>
-
-        {/* Badges */}
-        <View style={styles.cardBadges}>
-          {provider.acceptingPatients ? (
-            <View style={styles.acceptingBadge}>
-              <Text style={styles.acceptingText}>✓ Accepting</Text>
-            </View>
+          {item.logoUrl ? (
+            <Image source={{ uri: item.logoUrl }} style={styles.logo} resizeMode="cover" accessibilityLabel={`${item.name} logo`} />
           ) : (
-            <View style={styles.waitlistBadge}>
-              <Text style={styles.waitlistText}>⏳ Waitlist</Text>
+            <View style={[styles.logo, styles.logoFallback]} accessible={false}>
+              <Text style={[styles.logoInitials, { color: look.ink }]}>{initialsOf(item.name)}</Text>
             </View>
           )}
-          {provider.medicaidAccepted && (
-            <View style={styles.medicaidBadge}>
-              <Text style={styles.medicaidText}>Medicaid ✓</Text>
-            </View>
-          )}
-          {provider.caregiverVerified && isPremium && (
-            <View style={styles.verifiedBadge}>
-              <Text style={styles.verifiedText}>🏅 Verified</Text>
-            </View>
-          )}
-          {isOnApp && (
-            <View style={styles.onAppBadge}>
-              <Text style={styles.onAppBadgeText}>💜 On the App!</Text>
-            </View>
-          )}
+          <View style={[styles.status, { backgroundColor: item.accepting ? COLORS.successBg : COLORS.warningBg }]}>
+            <View style={[styles.statusDot, { backgroundColor: item.accepting ? COLORS.teal : '#E0A92E' }]} />
+            <Text style={[styles.statusText, { color: item.accepting ? COLORS.successText : COLORS.warningText }]}>
+              {item.accepting ? 'Accepting now' : 'Waitlist'}
+            </Text>
+          </View>
         </View>
 
-        {/* Description */}
-        {!isLocked && (
-          <Text style={styles.cardDesc} numberOfLines={2}>{provider.description}</Text>
-        )}
-
-        {/* Tags */}
-        {!isLocked && provider.tags.length > 0 && (
-          <View style={styles.cardTags}>
-            {provider.tags.slice(0, 3).map((tag, i) => (
-              <View key={i} style={styles.tag}>
-                <Text style={styles.tagText}>{tag}</Text>
-              </View>
-            ))}
+        <View>
+          <View style={styles.nameRow}>
+            <Text style={styles.cardName} numberOfLines={2}>{item.name}</Text>
+            {item.verified && (
+              <Ionicons name="checkmark-circle" size={18} color={INK} style={{ marginLeft: 6 }} accessibilityLabel="Verified" />
+            )}
           </View>
-        )}
+          <Text style={styles.cardMeta} numberOfLines={1}>
+            {item.specialtyLabel}{item.canConnect ? ' · On the app' : ''}
+          </Text>
+        </View>
 
-        {/* Action row */}
-        {!isLocked ? (
-          <View style={styles.cardActions}>
-            {provider.phone && (
-              <TouchableOpacity
-                style={styles.callBtn}
-                onPress={() => Linking.openURL(`tel:${provider.phone!.replace(/[^0-9+]/g, '')}`)}
-              >
-                <Text style={styles.callBtnText}>📞 Call</Text>
-              </TouchableOpacity>
-            )}
-            {isOnApp && (
-              <TouchableOpacity
-                style={styles.connectBtn}
-                onPress={() => router.push({
-                  pathname: '/request-connection',
-                  params: {
-                    providerId: provider.id,
-                    providerName: provider.name,
-                    providerSpecialty: provider.specialty,
-                    providerCounty: (provider as any).county ?? '',
-                  },
-                })}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.connectBtnText}>💜 Request a Connection</Text>
-              </TouchableOpacity>
-            )}
-            <TouchableOpacity style={styles.detailBtn} onPress={onPress}>
-              <Text style={styles.detailBtnText}>View Details →</Text>
+        {!!item.blurb && <Text style={styles.cardBlurb} numberOfLines={2}>{item.blurb}</Text>}
+
+        <View style={styles.facts}>
+          {item.facts.map((f) => (
+            <View key={f.label} style={styles.fact}>
+              <Text style={styles.factLabel} numberOfLines={1}>{f.label}</Text>
+              <Text style={styles.factValue} numberOfLines={1}>{f.value}</Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.actions}>
+          {item.canConnect ? (
+            <TouchableOpacity style={styles.primaryBtn} onPress={onConnect} activeOpacity={0.85} accessibilityRole="button">
+              <Text style={styles.primaryBtnText}>Request a connection</Text>
             </TouchableOpacity>
-          </View>
-        ) : (
-          <Text style={styles.lockedHint}>⭐ Unlock with Premium to view details</Text>
-        )}
+          ) : (
+            <TouchableOpacity style={styles.primaryBtn} onPress={onOpen} activeOpacity={0.85} accessibilityRole="button">
+              <Text style={styles.primaryBtnText}>View profile</Text>
+            </TouchableOpacity>
+          )}
+          {item.canConnect && (
+            <TouchableOpacity style={styles.iconBtn} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`View ${item.name} profile`}>
+              <Ionicons name="person-circle-outline" size={22} color={INK} />
+            </TouchableOpacity>
+          )}
+          {!!item.phone && (
+            <TouchableOpacity
+              style={styles.iconBtn}
+              onPress={() => Linking.openURL(`tel:${item.phone.replace(/[^0-9+]/g, '')}`)}
+              accessibilityRole="button" accessibilityLabel={`Call ${item.name}`}
+            >
+              <Ionicons name="call-outline" size={20} color={INK} />
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
-    </TouchableOpacity>
+    </View>
   );
 }
 
+// ── Screen ───────────────────────────────────────────────────────────────────
 export default function ProviderDirectoryScreen() {
   useScreenTime('provider_directory');
   useEffect(() => { logScreenView('provider_directory'); trackProviderDirectoryOpened(); }, []);
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { isPremium } = useIsPremium();
-  // Providers bypass the premium gate — they need to see the full directory
-  const [isProvider, setIsProvider] = useState(false);
-  const [onAppIds, setOnAppIds] = useState<Set<string>>(new Set());
-  const [liveProviders, setLiveProviders] = useState<LiveProvider[]>([]);
-  const [adminApprovedProviders, setAdminApprovedProviders] = useState<LiveProvider[]>([]);
+  const { detectState, isDetecting, locationError } = useNearMeState();
 
+  const [ready, setReady] = useState(false);
+  const [screen, setScreen] = useState<'need' | 'results'>('need');
+  const [choices, setChoices] = useState<Choices>(DEFAULT_CHOICES);
+  const [bubble, setBubble] = useState<Bubble>('you');
+  const [medicalType, setMedicalType] = useState<MedicalType>('All');
+  const [searchText, setSearchText] = useState('');
+  const [showStatePicker, setShowStatePicker] = useState(false);
+  const [live, setLive] = useState<Listing[]>([]);
+
+  // Restore the last choices. A family who has already told us what they need
+  // goes straight to their results.
   useEffect(() => {
-    AsyncStorage.getItem('ap_on_app_provider_ids').then((raw) => {
+    AsyncStorage.getItem(STORAGE_KEY).then((raw) => {
       if (raw) {
-        const ids: string[] = JSON.parse(raw);
-        _onAppIds = new Set(ids);
-        setOnAppIds(new Set(ids));
+        try {
+          const saved = JSON.parse(raw);
+          const needs = (Array.isArray(saved.needs) ? saved.needs : []).filter((n: string) => n in NEED_BY_ID);
+          setChoices({ ...DEFAULT_CHOICES, ...saved, needs, prefs: { ...DEFAULT_CHOICES.prefs, ...(saved.prefs || {}) } });
+          if (needs.length > 0) setScreen('results');
+        } catch {}
       }
-    });
-    // Check if user is a provider — providers bypass the premium gate
-    AsyncStorage.getItem('ap_is_provider').then((val) => {
-      setIsProvider(val === 'true');
+    }).catch(() => {}).finally(() => setReady(true));
+  }, []);
+
+  const update = useCallback((patch: Partial<Choices>) => {
+    setChoices((prev) => {
+      const next = { ...prev, ...patch };
+      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
     });
   }, []);
 
-  const [selectedState, setSelectedState] = useState('ALL');
-  const [selectedCity, setSelectedCity] = useState<string | null>(null);
-  const [selectedTab, setSelectedTab] = useState<SpecialtyTab>('All');
-
-  // Fetch live providers from shared backend
+  // Providers who registered themselves or were approved by the admin.
   useEffect(() => {
-    fetchLiveProviders(
-      selectedState !== 'ALL' ? selectedState : undefined,
-      selectedTab !== 'All' ? selectedTab : undefined,
-    ).then((resp: LiveProvidersResponse) => {
-      setLiveProviders(resp.openToConnect);
-      setAdminApprovedProviders(resp.adminApproved);
+    let cancelled = false;
+    fetchLiveProviders(choices.state !== 'ALL' ? choices.state : undefined).then((resp) => {
+      if (cancelled) return;
+      setLive([
+        ...resp.openToConnect.map((p) => fromLive(p, true)),
+        ...resp.adminApproved.map((p) => fromLive(p, false)),
+      ]);
     }).catch(() => {});
-  }, [selectedState, selectedTab]);
+    return () => { cancelled = true; };
+  }, [choices.state]);
 
-  const [selectedMedicalType, setSelectedMedicalType] = useState<MedicalType>('All');
-  const [searchText, setSearchText] = useState('');
-  const [medicaidOnly, setMedicaidOnly] = useState(false);
-  const [acceptingOnly, setAcceptingOnly] = useState(false);
-  const [showStatePicker, setShowStatePicker] = useState(false);
+  // Everything in the chosen place, before need and filters.
+  const inPlace = useMemo(() => {
+    const all = [...live, ...STATIC_LISTINGS];
+    const city = choices.where === 'near' ? choices.city.toLowerCase() : '';
+    return all.filter((p) => {
+      if (choices.state !== 'ALL' && !p.states.includes(choices.state) && !p.states.includes('ALL')) return false;
+      if (city && p.city && !p.states.includes('ALL') && !p.city.toLowerCase().includes(city)) return false;
+      return true;
+    });
+  }, [live, choices.state, choices.city, choices.where]);
 
-  const stateName = US_STATES.find(s => s.code === selectedState)?.name || 'All States';
+  const passesPrefs = useCallback((p: Listing) =>
+    (!choices.prefs.accepting || p.accepting) && (!choices.prefs.medicaid || p.medicaid) && (!choices.prefs.verified || p.verified),
+  [choices.prefs]);
 
-  const filtered = useMemo(() => {
-    let list = ALL_PROVIDERS;
+  // "For you": the picked needs plus the picked filters, in the order the needs were picked.
+  const forYou = useMemo(() => {
+    const order = new Map(choices.needs.map((n, i) => [n, i]));
+    return inPlace
+      .filter((p) => p.need !== null && order.has(p.need) && passesPrefs(p))
+      .sort((a, b) => (a.rank - b.rank) || ((order.get(a.need as Need) ?? 0) - (order.get(b.need as Need) ?? 0)));
+  }, [inPlace, choices.needs, passesPrefs]);
 
-    // State filter
-    if (selectedState !== 'ALL') {
-      list = list.filter(p => p.states.includes(selectedState) || p.states.includes('ALL'));
-    }
+  const activePrefCount = PREFS.filter((f) => choices.prefs[f.id]).length;
 
-    // City filter (Near Me)
-    if (selectedCity) {
-      list = list.filter(p =>
-        !p.city || p.city.toLowerCase().includes(selectedCity.toLowerCase()) || p.states.includes('ALL')
-      );
-    }
-
-    // Specialty tab
-    if (selectedTab !== 'All') {
-      list = list.filter(p => p.specialty === selectedTab);
-    }
-
-    // Medical sub-type filter
-    if (selectedTab === 'Medical' && selectedMedicalType !== 'All') {
-      list = list.filter(p => p.medicalType === selectedMedicalType);
-    }
-
-    // Search
-    if (searchText.trim()) {
-      const q = searchText.toLowerCase();
-      list = list.filter(p =>
-        p.name.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q) ||
-        p.tags.some(t => t.toLowerCase().includes(q))
-      );
-    }
-
-    // Filters
-    if (medicaidOnly) list = list.filter(p => p.medicaidAccepted);
-    if (acceptingOnly) list = list.filter(p => p.acceptingPatients);
-
+  const shown = useMemo(() => {
+    let list: Listing[];
+    if (bubble === 'you') list = forYou;
+    else if (bubble === 'all') list = [...inPlace].sort((a, b) => a.rank - b.rank);      // no filters at all
+    else list = inPlace.filter((p) => p.need === bubble && passesPrefs(p)).sort((a, b) => a.rank - b.rank);
+    if (bubble === 'Medical' && medicalType !== 'All') list = list.filter((p) => p.medicalType === medicalType);
+    const q = searchText.trim().toLowerCase();
+    if (q) list = list.filter((p) => p.searchText.includes(q));
     return list;
-  }, [selectedState, selectedCity, selectedTab, selectedMedicalType, searchText, medicaidOnly, acceptingOnly]);
+  }, [bubble, forYou, inPlace, passesPrefs, medicalType, searchText]);
 
-  // Featured = top providers for the selected state
-  const featured = useMemo(() => {
-    if (selectedState === 'ALL') {
-      return ALL_PROVIDERS.filter(p => p.featured).slice(0, 3);
-    }
-    return ALL_PROVIDERS
-      .filter(p => (p.states.includes(selectedState) || p.states.includes('ALL')) && p.featured)
-      .slice(0, 3);
-  }, [selectedState]);
-
-  // Effective premium: actual premium OR provider account (providers see full directory)
-  const effectivePremium = isPremium || isProvider;
-
-  // Filter live/admin providers by search text and state so they appear in search results
-  const filteredLiveProviders = useMemo(() => {
-    let list = liveProviders;
-    if (selectedState !== 'ALL') {
-      list = list.filter(p => !p.state || p.state === selectedState || p.state === 'National');
-    }
-    if (searchText.trim()) {
-      const q = searchText.toLowerCase();
-      list = list.filter(p =>
-        (p.providerName || '').toLowerCase().includes(q) ||
-        (p.practiceName || '').toLowerCase().includes(q) ||
-        (p.specialty || '').toLowerCase().includes(q) ||
-        (p.bio || '').toLowerCase().includes(q) ||
-        (p.tags || []).some((t: string) => t.toLowerCase().includes(q))
-      );
-    }
-    if (medicaidOnly) list = list.filter(p => p.medicaidAccepted);
-    if (acceptingOnly) list = list.filter(p => p.acceptingNew);
-    return list;
-  }, [liveProviders, selectedState, searchText, medicaidOnly, acceptingOnly]);
-
-  const filteredAdminProviders = useMemo(() => {
-    let list = adminApprovedProviders;
-    if (selectedState !== 'ALL') {
-      list = list.filter(p => !p.state || p.state === selectedState || p.state === 'National');
-    }
-    if (searchText.trim()) {
-      const q = searchText.toLowerCase();
-      list = list.filter(p =>
-        (p.providerName || '').toLowerCase().includes(q) ||
-        (p.practiceName || '').toLowerCase().includes(q) ||
-        (p.specialty || '').toLowerCase().includes(q) ||
-        (p.bio || '').toLowerCase().includes(q) ||
-        (p.description || '').toLowerCase().includes(q) ||
-        (p.tags || []).some((t: string) => t.toLowerCase().includes(q))
-      );
-    }
-    if (medicaidOnly) list = list.filter(p => p.medicaidAccepted);
-    if (acceptingOnly) list = list.filter(p => p.acceptingNew);
-    return list;
-  }, [adminApprovedProviders, selectedState, searchText, medicaidOnly, acceptingOnly]);
-
-  // For free users: show 2 providers, rest locked
-  const displayList = useMemo(() => {
-    if (effectivePremium) return filtered;
-    return filtered.slice(0, 2);
-  }, [filtered, effectivePremium]);
-
-  const lockedCount = effectivePremium ? 0 : Math.max(0, filtered.length - 2);
-
-  // Total results including live/admin providers (for empty state check)
-  const totalResults = filtered.length + filteredLiveProviders.length + filteredAdminProviders.length;
-
-  // Debounced so a search is counted once when the family stops typing, not once
-  // per keystroke. Zero-result searches additionally record the query, because
-  // that is the list of providers we are being asked for and do not have.
+  // Count a search once the family stops typing; record the text only when nothing matched.
   useEffect(() => {
     const q = searchText.trim();
     if (q.length < 3) return;
     const t = setTimeout(() => {
-      trackProviderDirectorySearched(q.length, totalResults > 0);
-      if (totalResults === 0) trackProviderSearchNoResults(q);
+      trackProviderDirectorySearched(q.length, shown.length > 0);
+      if (shown.length === 0) trackProviderSearchNoResults(q);
     }, 900);
     return () => clearTimeout(t);
-  }, [searchText, totalResults]);
+  }, [searchText, shown.length]);
 
-  return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + SPACING.sm }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}
-          hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
-          <Text style={styles.backText}>← Back</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Provider Directory</Text>
+  const stateName = US_STATES.find((s) => s.code === choices.state)?.name || 'Any state';
+  const placeLabel = choices.where === 'near' && choices.city ? `${choices.city}, ${choices.state}` : (choices.state === 'ALL' ? 'Any state' : stateName);
+
+  const useNearMe = async () => {
+    const result = await detectState();
+    if (result) update({ where: 'near', state: result.stateCode, city: result.city || '' });
+  };
+
+  const toggleNeed = (id: Need) =>
+    update({ needs: choices.needs.includes(id) ? choices.needs.filter((n) => n !== id) : [...choices.needs, id] });
+
+  const openProfile = (item: Listing) => router.push({ pathname: '/provider-directory/detail', params: { id: item.id } });
+  const requestConnection = (item: Listing) => router.push({
+    pathname: '/request-connection',
+    params: { providerId: item.id, providerName: item.name, providerSpecialty: item.specialtyLabel, providerCounty: item.county },
+  });
+
+  // Bubbles: For you, All providers, picked needs in pick order, then the rest.
+  const bubbles: { id: Bubble; label: string }[] = [
+    ...(choices.needs.length ? [{ id: 'you' as Bubble, label: 'For you' }] : []),
+    { id: 'all', label: 'All providers' },
+    ...choices.needs.map((n) => ({ id: n as Bubble, label: NEED_BY_ID[n].label })),
+    ...NEEDS.filter((n) => !choices.needs.includes(n.id)).map((n) => ({ id: n.id as Bubble, label: n.label })),
+  ];
+
+  // ── Shared pieces ──────────────────────────────────────────────────────────
+  const topBar = (
+    <View style={[styles.topBar, { paddingTop: insets.top + SPACING.xs }]}>
+      <TouchableOpacity
+        style={styles.topBarBack}
+        onPress={() => router.push('/(tabs)/dashboard')}
+        accessibilityRole="button" accessibilityLabel="Back to dashboard"
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      >
+        <Ionicons name="chevron-back" size={20} color={INK} />
+        <Text style={styles.topBarBackText}>Dashboard</Text>
+      </TouchableOpacity>
+      <Text style={styles.topBarTitle} numberOfLines={1}>Provider Directory</Text>
+      <TouchableOpacity
+        style={styles.topBarAction}
+        onPress={() => router.push('/provider-directory/submit')}
+        accessibilityRole="button" accessibilityLabel="Suggest a provider"
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      >
+        <Ionicons name="add-circle-outline" size={24} color={INK} />
+      </TouchableOpacity>
+    </View>
+  );
+
+  const placeRow = (
+    <View>
+      <View style={styles.placeRow}>
         <TouchableOpacity
-          style={styles.submitBtn}
-          onPress={() => effectivePremium ? router.push('/provider-directory/submit') : (trackPaywallViewed('provider_directory'), router.push('/paywall'))}
+          style={[styles.placeBtn, choices.where === 'near' && styles.placeBtnOn]}
+          onPress={useNearMe} disabled={isDetecting}
+          accessibilityRole="button" accessibilityState={{ selected: choices.where === 'near' }}
         >
-          <Text style={styles.submitBtnText}>+ Submit</Text>
+          {isDetecting
+            ? <ActivityIndicator size="small" color={choices.where === 'near' ? COLORS.white : INK} />
+            : <Ionicons name="navigate-outline" size={16} color={choices.where === 'near' ? COLORS.white : INK} />}
+          <Text style={[styles.placeBtnText, choices.where === 'near' && styles.placeBtnTextOn]} numberOfLines={1}>
+            {choices.where === 'near' && choices.city ? choices.city : 'Near me'}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.placeBtn, choices.where === 'state' && styles.placeBtnOn]}
+          onPress={() => setShowStatePicker(true)}
+          accessibilityRole="button" accessibilityState={{ selected: choices.where === 'state' }}
+        >
+          <Ionicons name="map-outline" size={16} color={choices.where === 'state' ? COLORS.white : INK} />
+          <Text style={[styles.placeBtnText, choices.where === 'state' && styles.placeBtnTextOn]} numberOfLines={1}>
+            {choices.where === 'state' ? stateName : 'Pick a state'}
+          </Text>
+          <Ionicons name="chevron-down" size={14} color={choices.where === 'state' ? COLORS.white : INK} />
         </TouchableOpacity>
       </View>
+      {!!locationError && <Text style={styles.placeError}>{locationError}</Text>}
+    </View>
+  );
 
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Search + Near Me */}
-        <View style={styles.searchSection}>
-          <View style={styles.searchRow}>
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search providers..."
-              placeholderTextColor={COLORS.textLight}
-              value={searchText}
-              onChangeText={setSearchText}
-              returnKeyType="search"
-            />
-            <NearMeButton
-              onStateDetected={(code, _name, city) => { setSelectedState(code); if (city) setSelectedCity(city); }}
-              label="📍 Near Me"
-              variant="pill"
-            />
-          </View>
-
-          {/* State picker */}
-          <TouchableOpacity
-            style={styles.statePickerBtn}
-            onPress={() => setShowStatePicker(true)}
-          >
-            <Text style={styles.statePickerText}>📍 {stateName}</Text>
-            <Text style={styles.statePickerChevron}>▼</Text>
-          </TouchableOpacity>
-
-          {/* State picker modal - avoids nested ScrollView glitch */}
-          <Modal
-            visible={showStatePicker}
-            transparent
-            animationType="slide"
-            onRequestClose={() => setShowStatePicker(false)}
-          >
-            <TouchableOpacity
-              style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }}
-              activeOpacity={1}
-              onPress={() => setShowStatePicker(false)}
-            />
-            <View style={styles.stateModalSheet}>
-              <View style={styles.stateModalHandle} />
-              <Text style={styles.stateModalTitle}>Select State</Text>
-              <ScrollView showsVerticalScrollIndicator={false}>
-                {US_STATES.map(s => (
-                  <TouchableOpacity
-                    key={s.code}
-                    style={[styles.stateOption, selectedState === s.code && styles.stateOptionActive]}
-                    onPress={() => { setSelectedState(s.code); setShowStatePicker(false); }}
-                  >
-                    <Text style={[styles.stateOptionText, selectedState === s.code && styles.stateOptionTextActive]}>
-                      {s.name}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-          </Modal>
-
-          {/* Filter pills */}
-          <View style={styles.filterRow}>
-            <TouchableOpacity
-              style={[styles.filterPill, medicaidOnly && styles.filterPillActive]}
-              onPress={() => setMedicaidOnly(!medicaidOnly)}
-            >
-              <Text style={[styles.filterPillText, medicaidOnly && styles.filterPillTextActive]}>Medicaid</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterPill, acceptingOnly && styles.filterPillActive]}
-              onPress={() => setAcceptingOnly(!acceptingOnly)}
-            >
-              <Text style={[styles.filterPillText, acceptingOnly && styles.filterPillTextActive]}>Accepting Now</Text>
-            </TouchableOpacity>
-            {selectedCity && (
-              <View style={styles.cityBadge}>
-                <Text style={styles.cityBadgeText}>📍 {selectedCity}</Text>
-                <TouchableOpacity onPress={() => setSelectedCity(null)}>
-                  <Text style={styles.cityBadgeClear}>✕</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-            {(medicaidOnly || acceptingOnly || selectedState !== 'ALL' || searchText || selectedCity) && (
-              <TouchableOpacity
-                style={styles.clearBtn}
-                onPress={() => { setMedicaidOnly(false); setAcceptingOnly(false); setSelectedState('ALL'); setSearchText(''); setSelectedCity(null); }}
-              >
-                <Text style={styles.clearBtnText}>✕ Clear</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        </View>
-
-        {/* Specialty tabs */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.tabsContainer}
-        >
-          {SPECIALTY_TABS.map(tab => {
-            const isActive = selectedTab === tab;
-            const color = tab === 'All' ? COLORS.purple : (SPECIALTY_COLORS[tab] || COLORS.purple);
+  const statePicker = (
+    <Modal visible={showStatePicker} transparent animationType="slide" onRequestClose={() => setShowStatePicker(false)}>
+      <TouchableOpacity style={styles.modalScrim} activeOpacity={1} onPress={() => setShowStatePicker(false)} accessibilityLabel="Close" />
+      <View style={[styles.modalSheet, { paddingBottom: insets.bottom + SPACING.lg }]}>
+        <View style={styles.modalHandle} />
+        <Text style={styles.modalTitle}>Where are you looking?</Text>
+        <ScrollView showsVerticalScrollIndicator={false}>
+          {US_STATES.map((s) => {
+            const on = choices.where === 'state' && choices.state === s.code;
             return (
               <TouchableOpacity
-                key={tab}
-                style={[styles.tab, isActive && { borderBottomColor: color, borderBottomWidth: 2 }]}
-                onPress={() => { setSelectedTab(tab); setSelectedMedicalType('All'); }}
+                key={s.code} style={[styles.stateOption, on && styles.stateOptionOn]}
+                onPress={() => { update({ where: 'state', state: s.code, city: '' }); setShowStatePicker(false); }}
+                accessibilityRole="button" accessibilityState={{ selected: on }}
               >
-                {tab !== 'All' && <Text style={styles.tabEmoji}>{SPECIALTY_EMOJIS[tab]}</Text>}
-                <Text style={[styles.tabText, isActive && { color, fontWeight: '700' }]}>{tab}</Text>
+                <Text style={[styles.stateOptionText, on && styles.stateOptionTextOn]}>{s.name}</Text>
               </TouchableOpacity>
             );
           })}
         </ScrollView>
+      </View>
+    </Modal>
+  );
 
-        {/* Medical sub-type filter */}
-        {selectedTab === 'Medical' && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.medTypeRow}>
-            {MEDICAL_TYPE_LABELS.map(mt => {
-              const isActive = selectedMedicalType === mt;
+  if (!ready) return <View style={styles.container}>{topBar}</View>;
+
+  // ── Step 1: what do you need ───────────────────────────────────────────────
+  if (screen === 'need') {
+    const n = forYou.length;
+    const none = choices.needs.length === 0;
+    return (
+      <View style={styles.container}>
+        {topBar}
+        <ScrollView contentContainerStyle={styles.needContent} showsVerticalScrollIndicator={false}>
+          <View>
+            <Text style={styles.h1}>What kind of help are you looking for?</Text>
+            <Text style={styles.lead}>Pick as many as you need.</Text>
+          </View>
+
+          <View style={styles.needGrid}>
+            {NEEDS.map((need) => {
+              const on = choices.needs.includes(need.id);
               return (
                 <TouchableOpacity
-                  key={mt}
-                  style={[styles.medTypeChip, isActive && styles.medTypeChipActive]}
-                  onPress={() => setSelectedMedicalType(mt)}
+                  key={need.id} style={[styles.needTile, on && styles.needTileOn]}
+                  onPress={() => toggleNeed(need.id)} activeOpacity={0.85}
+                  accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={need.label}
                 >
-                  <Text style={[styles.medTypeText, isActive && styles.medTypeTextActive]}>
-                    {mt === 'Pediatrician' ? '👶 Pediatrician' : mt === 'Dentist' ? '🦷 Dentist' : mt === 'Orthodontist' ? '😁 Orthodontist' : 'All Medical'}
-                  </Text>
+                  <View style={styles.needTileTop}>
+                    <View style={[styles.needIcon, { backgroundColor: need.tint }]}>
+                      <Ionicons name={need.icon} size={17} color={need.ink} />
+                    </View>
+                    {on && <Ionicons name="checkmark-circle" size={22} color={INK} />}
+                  </View>
+                  <Text style={styles.needLabel}>{need.label}</Text>
                 </TouchableOpacity>
               );
             })}
-          </ScrollView>
-        )}
-
-        {/* Featured section */}
-        {featured.length > 0 && selectedTab === 'All' && !searchText && (
-          <View style={styles.featuredSection}>
-            <View style={styles.featuredHeader}>
-              <Text style={styles.featuredTitle}>
-                ⭐ Best Match{selectedState !== 'ALL' ? ` for ${selectedState}` : ''}
-              </Text>
-            </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.featuredScroll}>
-              {featured.map(provider => (
-                <TouchableOpacity
-                  key={provider.id}
-                  style={styles.featuredCard}
-                  onPress={() => effectivePremium ? router.push({ pathname: '/provider-directory/detail', params: { id: provider.id } }) : (trackPaywallViewed('provider_directory'), router.push('/paywall'))}
-                  activeOpacity={0.8}
-                >
-                  <View style={[styles.featuredCardTop, { backgroundColor: (SPECIALTY_COLORS[provider.specialty] || COLORS.purple) + '18' }]}>
-                    <Text style={styles.featuredEmoji}>{SPECIALTY_EMOJIS[provider.specialty] || '🏥'}</Text>
-                    {provider.acceptingPatients ? (
-                      <View style={styles.acceptingBadge}>
-                        <Text style={styles.acceptingText}>✓ Accepting</Text>
-                      </View>
-                    ) : (
-                      <View style={styles.waitlistBadge}>
-                        <Text style={styles.waitlistText}>⏳ Waitlist</Text>
-                      </View>
-                    )}
-                  </View>
-                  <View style={styles.featuredCardBody}>
-                    <Text style={styles.featuredName} numberOfLines={2}>{provider.name}</Text>
-                    <Text style={styles.featuredSpecialty}>{provider.specialty}</Text>
-                    {provider.medicaidAccepted && (
-                      <Text style={styles.featuredMedicaid}>Medicaid ✓</Text>
-                    )}
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
           </View>
-        )}
 
-        {/* Results count */}
-        <View style={styles.resultsHeader}>
-          <Text style={styles.resultsCount}>
-            {effectivePremium
-              ? `${filtered.length} provider${filtered.length !== 1 ? 's' : ''} found`
-              : `${Math.min(2, filtered.length)} of ${filtered.length} providers shown`}
+          <View>
+            <Text style={styles.sectionLabel}>What matters most</Text>
+            <View style={styles.wrapRow}>
+              {PREFS.map((f) => {
+                const on = choices.prefs[f.id];
+                return (
+                  <TouchableOpacity
+                    key={f.id} style={[styles.pill, on && styles.pillOn]}
+                    onPress={() => update({ prefs: { ...choices.prefs, [f.id]: !on } })}
+                    accessibilityRole="checkbox" accessibilityState={{ checked: on }}
+                  >
+                    <Text style={[styles.pillText, on && styles.pillTextOn]}>{f.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          <View>
+            <Text style={styles.sectionLabel}>Where</Text>
+            {placeRow}
+            <Text style={styles.hint}>Willing to travel? Pick another state, or Any state to see everyone.</Text>
+          </View>
+        </ScrollView>
+
+        <View style={[styles.needFooter, { paddingBottom: insets.bottom + SPACING.md }]}>
+          <TouchableOpacity
+            style={[styles.bigBtn, (none || n === 0) && styles.bigBtnOff]}
+            disabled={none || n === 0}
+            onPress={() => { setBubble('you'); setSearchText(''); setScreen('results'); }}
+            accessibilityRole="button"
+          >
+            <Text style={styles.bigBtnText}>
+              {none ? 'Pick at least one to continue' : n === 0 ? 'No matches yet. Loosen a filter.' : `Show ${n} ${n === 1 ? 'provider' : 'providers'}`}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.linkBtn}
+            onPress={() => { setBubble('all'); setSearchText(''); setScreen('results'); }}
+            accessibilityRole="button"
+          >
+            <Text style={styles.linkBtnText}>Browse all providers instead</Text>
+          </TouchableOpacity>
+        </View>
+        {statePicker}
+      </View>
+    );
+  }
+
+  // ── Step 2: results ────────────────────────────────────────────────────────
+  // "For you" only exists once a need is picked; fall back to everyone otherwise.
+  const active: Bubble = bubble === 'you' && choices.needs.length === 0 ? 'all' : bubble;
+  const title = active === 'you' ? 'For you' : active === 'all' ? 'All providers' : NEED_BY_ID[active].label;
+  const filtersApply = active !== 'all' && activePrefCount > 0;
+  const header = (
+    <View style={styles.resultsHeader}>
+      <View style={styles.titleRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.h1}>{title}</Text>
+          <Text style={styles.lead} numberOfLines={2}>
+            {shown.length} {shown.length === 1 ? 'match' : 'matches'} · {placeLabel}
+            {filtersApply ? ` · ${activePrefCount} ${activePrefCount === 1 ? 'filter' : 'filters'}` : ''}
           </Text>
         </View>
+        <TouchableOpacity style={styles.changeBtn} onPress={() => setScreen('need')} accessibilityRole="button" accessibilityLabel="Change what you are looking for">
+          <Text style={styles.changeBtnText}>Change</Text>
+        </TouchableOpacity>
+      </View>
 
-        {/* Provider list */}
-        {totalResults === 0 && (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyEmoji}>🔍</Text>
-            <Text style={styles.emptyTitle}>No providers found</Text>
-            <Text style={styles.emptyText}>Try a different state, specialty, or search term.</Text>
-          </View>
-        )}
-
-        {displayList.map((provider, idx) => (
-          <React.Fragment key={provider.id}>
-            {/* Inject a live/app provider card every 3 static listings */}
-            {idx > 0 && idx % 3 === 0 && filteredLiveProviders[Math.floor(idx / 3) - 1] && (() => {
-              const lp = filteredLiveProviders[Math.floor(idx / 3) - 1];
-              return (
-                <TouchableOpacity
-                  key={`live-${lp.id}-${idx}`}
-                  style={styles.weavedLiveCard}
-                  onPress={() => router.push({ pathname: '/provider-directory/detail', params: { id: String(lp.id) } })}
-                  activeOpacity={0.85}
-                >
-                  <View style={styles.weavedLiveAccent} />
-                  <View style={styles.weavedLiveAvatar}>
-                    <Text style={styles.weavedLiveEmoji}>{SPECIALTY_EMOJIS[lp.specialty] || '🏥'}</Text>
-                  </View>
-                  <View style={styles.weavedLiveBody}>
-                    <View style={styles.weavedLiveBadgeRow}>
-                      <View style={styles.weavedLiveOnAppBadge}>
-                        <Text style={styles.weavedLiveOnAppText}>💜 On the App</Text>
-                      </View>
-                      {lp.medicaidAccepted && (
-                        <View style={styles.weavedMedicaidBadge}>
-                          <Text style={styles.weavedMedicaidText}>Medicaid ✓</Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text style={styles.weavedLiveName}>{lp.practiceName || lp.providerName}</Text>
-                    {lp.practiceName ? <Text style={styles.weavedLiveSub}>{lp.providerName}</Text> : null}
-                    <Text style={styles.weavedLiveSpecialty}>{lp.specialty}{lp.state ? ` · ${lp.state}` : ''}</Text>
-                    {lp.bio ? <Text style={styles.weavedLiveBio} numberOfLines={2}>{lp.bio}</Text> : null}
-                  </View>
-                  <View style={styles.weavedLiveRequestBtn}>
-                    <Text style={styles.weavedLiveRequestText}>Request →</Text>
-                  </View>
-                </TouchableOpacity>
-              );
-            })()}
-            {/* Inject admin-approved cards at position 2, 5, 8... */}
-            {idx > 0 && (idx + 1) % 3 === 0 && filteredAdminProviders[Math.floor(idx / 3)] && (() => {
-              const lp = filteredAdminProviders[Math.floor(idx / 3)];
-              return (
-                <TouchableOpacity
-                  key={`admin-${lp.id}-${idx}`}
-                  style={[styles.weavedLiveCard, { borderLeftColor: '#10B981' }]}
-                  onPress={() => router.push({ pathname: '/provider-directory/detail', params: { id: String(lp.id) } })}
-                  activeOpacity={0.85}
-                >
-                  <View style={[styles.weavedLiveAccent, { backgroundColor: '#10B981' }]} />
-                  <View style={[styles.weavedLiveAvatar, { backgroundColor: '#10B98118' }]}>
-                    <Text style={styles.weavedLiveEmoji}>{SPECIALTY_EMOJIS[lp.specialty] || '🏥'}</Text>
-                  </View>
-                  <View style={styles.weavedLiveBody}>
-                    <View style={styles.weavedLiveBadgeRow}>
-                      <View style={[styles.weavedLiveOnAppBadge, { backgroundColor: '#D1FAE5' }]}>
-                        <Text style={[styles.weavedLiveOnAppText, { color: '#065F46' }]}>✅ Verified Listing</Text>
-                      </View>
-                      {lp.medicaidAccepted && (
-                        <View style={styles.weavedMedicaidBadge}>
-                          <Text style={styles.weavedMedicaidText}>Medicaid ✓</Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text style={styles.weavedLiveName}>{lp.practiceName || lp.providerName}</Text>
-                    {lp.practiceName ? <Text style={styles.weavedLiveSub}>{lp.providerName}</Text> : null}
-                    <Text style={styles.weavedLiveSpecialty}>{lp.specialty}{lp.state ? ` · ${lp.state}` : ''}</Text>
-                    {lp.bio ? <Text style={styles.weavedLiveBio} numberOfLines={2}>{lp.bio}</Text> : null}
-                  </View>
-                  <View style={[styles.weavedLiveRequestBtn, { backgroundColor: '#10B98118' }]}>
-                    <Text style={[styles.weavedLiveRequestText, { color: '#10B981' }]}>View →</Text>
-                  </View>
-                </TouchableOpacity>
-              );
-            })()}
-            <ProviderCard
-              provider={provider}
-              isPremium={effectivePremium}
-              isLocked={false}
-              onAppIds={onAppIds}
-              onPress={() => router.push({ pathname: '/provider-directory/detail', params: { id: provider.id } })}
-            />
-          </React.Fragment>
-        ))}
-
-        {/* Remaining live/app providers not yet woven in */}
-        {filteredLiveProviders.slice(Math.max(0, Math.floor(displayList.length / 3))).map((lp) => (
-          <TouchableOpacity
-            key={`live-tail-${lp.id}`}
-            style={styles.weavedLiveCard}
-            onPress={() => router.push({ pathname: '/provider-directory/detail', params: { id: String(lp.id) } })}
-            activeOpacity={0.85}
-          >
-            <View style={styles.weavedLiveAccent} />
-            <View style={styles.weavedLiveAvatar}>
-              <Text style={styles.weavedLiveEmoji}>{SPECIALTY_EMOJIS[lp.specialty] || '🏥'}</Text>
-            </View>
-            <View style={styles.weavedLiveBody}>
-              <View style={styles.weavedLiveBadgeRow}>
-                <View style={styles.weavedLiveOnAppBadge}>
-                  <Text style={styles.weavedLiveOnAppText}>💜 On the App</Text>
-                </View>
-                {lp.medicaidAccepted && (
-                  <View style={styles.weavedMedicaidBadge}>
-                    <Text style={styles.weavedMedicaidText}>Medicaid ✓</Text>
-                  </View>
-                )}
-              </View>
-              <Text style={styles.weavedLiveName}>{lp.practiceName || lp.providerName}</Text>
-              {lp.practiceName ? <Text style={styles.weavedLiveSub}>{lp.providerName}</Text> : null}
-              <Text style={styles.weavedLiveSpecialty}>{lp.specialty}{lp.state ? ` · ${lp.state}` : ''}</Text>
-              {lp.bio ? <Text style={styles.weavedLiveBio} numberOfLines={2}>{lp.bio}</Text> : null}
-            </View>
-            <View style={styles.weavedLiveRequestBtn}>
-              <Text style={styles.weavedLiveRequestText}>Request →</Text>
-            </View>
-          </TouchableOpacity>
-        ))}
-        {/* Remaining admin-approved providers not yet woven in */}
-        {filteredAdminProviders.slice(Math.max(0, Math.floor(displayList.length / 3))).map((lp) => (
-          <TouchableOpacity
-            key={`admin-tail-${lp.id}`}
-            style={[styles.weavedLiveCard, { borderLeftColor: '#10B981' }]}
-            onPress={() => router.push({ pathname: '/provider-directory/detail', params: { id: String(lp.id) } })}
-            activeOpacity={0.85}
-          >
-            <View style={[styles.weavedLiveAccent, { backgroundColor: '#10B981' }]} />
-            <View style={[styles.weavedLiveAvatar, { backgroundColor: '#10B98118' }]}>
-              <Text style={styles.weavedLiveEmoji}>{SPECIALTY_EMOJIS[lp.specialty] || '🏥'}</Text>
-            </View>
-            <View style={styles.weavedLiveBody}>
-              <View style={styles.weavedLiveBadgeRow}>
-                <View style={[styles.weavedLiveOnAppBadge, { backgroundColor: '#D1FAE5' }]}>
-                  <Text style={[styles.weavedLiveOnAppText, { color: '#065F46' }]}>✅ Verified Listing</Text>
-                </View>
-                {lp.medicaidAccepted && (
-                  <View style={styles.weavedMedicaidBadge}>
-                    <Text style={styles.weavedMedicaidText}>Medicaid ✓</Text>
-                  </View>
-                )}
-              </View>
-              <Text style={styles.weavedLiveName}>{lp.practiceName || lp.providerName}</Text>
-              {lp.practiceName ? <Text style={styles.weavedLiveSub}>{lp.providerName}</Text> : null}
-              <Text style={styles.weavedLiveSpecialty}>{lp.specialty}{lp.state ? ` · ${lp.state}` : ''}</Text>
-              {lp.bio ? <Text style={styles.weavedLiveBio} numberOfLines={2}>{lp.bio}</Text> : null}
-            </View>
-            <View style={[styles.weavedLiveRequestBtn, { backgroundColor: '#10B98118' }]}>
-              <Text style={[styles.weavedLiveRequestText, { color: '#10B981' }]}>View →</Text>
-            </View>
-          </TouchableOpacity>
-        ))}
-
-        {/* Premium gate */}
-        {!effectivePremium && lockedCount > 0 && (
-          <View style={styles.premiumGate}>
-            <View style={styles.premiumGateInner}>
-              <Text style={styles.premiumGateEmoji}>⭐</Text>
-              <Text style={styles.premiumGateTitle}>
-                {lockedCount} more provider{lockedCount !== 1 ? 's' : ''} in {stateName}
-              </Text>
-              <Text style={styles.premiumGateText}>
-                Unlock the full directory, Caregiver Verified badges, community reviews, and provider submission with Premium.
-              </Text>
-              <TouchableOpacity style={styles.premiumGateBtn} onPress={() => (trackPaywallViewed('provider_directory'), router.push('/paywall'))}>
-                <Text style={styles.premiumGateBtnText}>Unlock Premium →</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
-        {/* Submit CTA */}
-        {effectivePremium && (
-          <TouchableOpacity
-            style={styles.submitCta}
-            onPress={() => router.push('/provider-directory/submit')}
-          >
-            <Text style={styles.submitCtaEmoji}>🏅</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.submitCtaTitle}>Know a great provider?</Text>
-              <Text style={styles.submitCtaText}>Submit them for Caregiver Verification</Text>
-            </View>
-            <Text style={styles.submitCtaArrow}>→</Text>
-          </TouchableOpacity>
-        )}
-
-        <View style={{ height: insets.bottom + 40 }} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bubbleScroll} contentContainerStyle={styles.bubbleRow}>
+        {bubbles.map((b) => {
+          const on = active === b.id;
+          return (
+            <TouchableOpacity
+              key={b.id} style={[styles.pill, on && styles.pillOn]}
+              onPress={() => { setBubble(b.id); setMedicalType('All'); }}
+              accessibilityRole="button" accessibilityState={{ selected: on }}
+            >
+              <Text style={[styles.pillText, on && styles.pillTextOn]}>{b.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
+
+      {active === 'Medical' && (
+        <View style={styles.wrapRow}>
+          {MEDICAL_TYPES.map((t) => {
+            const on = medicalType === t;
+            return (
+              <TouchableOpacity key={t} style={[styles.smallPill, on && styles.smallPillOn]} onPress={() => setMedicalType(t)}
+                accessibilityRole="button" accessibilityState={{ selected: on }}>
+                <Text style={[styles.smallPillText, on && styles.smallPillTextOn]}>{t}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+
+      {placeRow}
+
+      <View style={styles.search}>
+        <Ionicons name="search" size={18} color={MUTED} />
+        <TextInput
+          style={styles.searchInput} placeholder="Search these providers" placeholderTextColor={MUTED}
+          value={searchText} onChangeText={setSearchText} returnKeyType="search" accessibilityLabel="Search providers"
+        />
+        {!!searchText && (
+          <TouchableOpacity onPress={() => setSearchText('')} accessibilityRole="button" accessibilityLabel="Clear search"
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+            <Ionicons name="close-circle" size={18} color={MUTED} />
+          </TouchableOpacity>
+        )}
+      </View>
+    </View>
+  );
+
+  return (
+    <View style={styles.container}>
+      {topBar}
+      <FlatList
+        data={shown}
+        keyExtractor={(item) => item.key}
+        renderItem={({ item }) => (
+          <ProviderCard item={item} onOpen={() => openProfile(item)} onConnect={() => requestConnection(item)} />
+        )}
+        ListHeaderComponent={header}
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>No providers match all of that yet</Text>
+            <Text style={styles.emptyText}>
+              {active === 'all' ? 'Try another state or a different search.' : 'Try All providers, another state, or fewer filters.'}
+            </Text>
+            {active !== 'all' && (
+              <TouchableOpacity style={styles.emptyBtn} onPress={() => setBubble('all')} accessibilityRole="button">
+                <Text style={styles.emptyBtnText}>Show all providers</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        }
+        ListFooterComponent={
+          <TouchableOpacity style={styles.suggest} onPress={() => router.push('/provider-directory/submit')} accessibilityRole="button">
+            <View style={{ flex: 1 }}>
+              <Text style={styles.suggestTitle}>Know a great provider?</Text>
+              <Text style={styles.suggestText}>Suggest them and we will review the listing.</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={INK} />
+          </TouchableOpacity>
+        }
+        contentContainerStyle={{ paddingHorizontal: SPACING.xl, paddingBottom: insets.bottom + SPACING.xxxl }}
+        ItemSeparatorComponent={() => <View style={{ height: SPACING.lg }} />}
+        initialNumToRender={6}
+        windowSize={7}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      />
+      {statePicker}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  header: {
+
+  // Top bar
+  topBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm,
+    paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm,
     backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.border,
   },
-  backBtn: { width: 60 },
-  backText: { fontSize: FONT_SIZES.sm, color: COLORS.purple, fontWeight: '600' },
-  headerTitle: { fontSize: FONT_SIZES.lg, fontWeight: '800', color: COLORS.text },
-  submitBtn: {
-    backgroundColor: COLORS.lavender, borderRadius: RADIUS.pill,
-    paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs,
-    borderWidth: 1, borderColor: COLORS.lavenderAccent,
+  topBarBack: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingRight: SPACING.sm, minWidth: 104 },
+  topBarBackText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: INK, marginLeft: 2 },
+  topBarTitle: { flex: 1, textAlign: 'center', fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text },
+  topBarAction: { minWidth: 104, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
+
+  // Text
+  h1: { fontSize: 26, lineHeight: 32, fontWeight: '800', color: COLORS.text, letterSpacing: -0.4 },
+  lead: { marginTop: 6, fontSize: FONT_SIZES.base, lineHeight: 20, color: MUTED },
+  sectionLabel: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: MUTED, marginBottom: SPACING.sm },
+  hint: { marginTop: SPACING.sm, fontSize: FONT_SIZES.sm, lineHeight: 18, color: MUTED },
+
+  // Step 1
+  needContent: { padding: SPACING.xl, gap: SPACING.xl },
+  needGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: SPACING.md },
+  needTile: {
+    width: '48.2%', minHeight: 84, padding: SPACING.md, borderRadius: RADIUS.md,
+    borderWidth: 2, borderColor: COLORS.border, backgroundColor: COLORS.white, justifyContent: 'space-between', gap: SPACING.sm,
   },
-  submitBtnText: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.purple },
-  searchSection: { padding: SPACING.lg, backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-  searchRow: { flexDirection: 'row', gap: SPACING.sm, alignItems: 'center', marginBottom: SPACING.sm },
-  searchInput: {
-    flex: 1, backgroundColor: COLORS.bg, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: COLORS.border,
-    paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, fontSize: FONT_SIZES.sm, color: COLORS.text,
+  needTileOn: { borderColor: INK, backgroundColor: '#F4F0FF' },
+  needTileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 30 },
+  needIcon: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  needLabel: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
+  needFooter: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, backgroundColor: COLORS.bg, borderTopWidth: 1, borderTopColor: COLORS.border },
+  bigBtn: { minHeight: 52, borderRadius: 16, backgroundColor: INK, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACING.lg },
+  bigBtnOff: { backgroundColor: '#6F6391' },
+  bigBtnText: { color: COLORS.white, fontSize: FONT_SIZES.lg, fontWeight: '700', textAlign: 'center' },
+  linkBtn: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  linkBtnText: { fontSize: FONT_SIZES.base, fontWeight: '600', color: INK },
+
+  // Pills and bubbles
+  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
+  pill: {
+    minHeight: 44, paddingHorizontal: SPACING.lg, borderRadius: 22, borderWidth: 1.5, borderColor: COLORS.border,
+    backgroundColor: COLORS.white, alignItems: 'center', justifyContent: 'center',
   },
-  statePickerBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: COLORS.bg, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: COLORS.border,
-    paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, marginBottom: SPACING.sm,
+  pillOn: { backgroundColor: INK, borderColor: INK },
+  pillText: { fontSize: FONT_SIZES.base, fontWeight: '600', color: COLORS.text },
+  pillTextOn: { color: COLORS.white },
+  smallPill: {
+    minHeight: 44, paddingHorizontal: SPACING.md, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border,
+    backgroundColor: COLORS.white, alignItems: 'center', justifyContent: 'center',
   },
-  statePickerText: { fontSize: FONT_SIZES.sm, color: COLORS.text, fontWeight: '600' },
-  statePickerChevron: { fontSize: 12, color: COLORS.textMid },
-  stateDropdown: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: COLORS.border,
-    maxHeight: 200, marginBottom: SPACING.sm,
+  smallPillOn: { backgroundColor: '#F4F0FF', borderColor: INK },
+  smallPillText: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.text },
+  smallPillTextOn: { color: INK },
+  bubbleScroll: { marginHorizontal: -SPACING.xl, flexGrow: 0 },
+  bubbleRow: { paddingHorizontal: SPACING.xl, gap: SPACING.sm },
+
+  // Where
+  placeRow: { flexDirection: 'row', gap: SPACING.sm },
+  placeBtn: {
+    flex: 1, minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingHorizontal: SPACING.md, borderRadius: 14, borderWidth: 1.5, borderColor: COLORS.border, backgroundColor: COLORS.white,
   },
-  stateModalSheet: {
-    backgroundColor: COLORS.white,
-    borderTopLeftRadius: RADIUS.lg,
-    borderTopRightRadius: RADIUS.lg,
-    paddingHorizontal: SPACING.lg,
-    paddingBottom: 40,
-    maxHeight: '70%',
+  placeBtnOn: { backgroundColor: INK, borderColor: INK },
+  placeBtnText: { flexShrink: 1, fontSize: FONT_SIZES.base, fontWeight: '600', color: INK },
+  placeBtnTextOn: { color: COLORS.white },
+  placeError: { marginTop: SPACING.sm, fontSize: FONT_SIZES.sm, color: COLORS.errorText },
+
+  // Step 2 header
+  resultsHeader: { paddingTop: SPACING.xl, paddingBottom: SPACING.lg, gap: SPACING.md },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACING.md },
+  changeBtn: {
+    minHeight: 44, paddingHorizontal: SPACING.lg, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border,
+    backgroundColor: COLORS.white, alignItems: 'center', justifyContent: 'center',
   },
-  stateModalHandle: {
-    width: 40, height: 4, borderRadius: 2,
-    backgroundColor: COLORS.border,
-    alignSelf: 'center',
-    marginTop: SPACING.sm, marginBottom: SPACING.md,
+  changeBtnText: { fontSize: FONT_SIZES.base, fontWeight: '700', color: INK },
+  search: {
+    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, minHeight: 48, paddingHorizontal: SPACING.md,
+    borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.white,
   },
-  stateModalTitle: {
-    fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text,
-    marginBottom: SPACING.sm,
+  searchInput: { flex: 1, fontSize: FONT_SIZES.md, color: COLORS.text, paddingVertical: SPACING.sm },
+
+  // Card
+  card: { borderRadius: 22, backgroundColor: COLORS.white, borderWidth: 1, borderColor: COLORS.border, overflow: 'hidden' },
+  banner: { width: '100%', height: 84 },
+  cardBody: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.lg, gap: SPACING.md },
+  cardTopRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: -30 },
+  logo: { width: 62, height: 62, borderRadius: 18, borderWidth: 3, borderColor: COLORS.white, backgroundColor: COLORS.white },
+  logoFallback: { alignItems: 'center', justifyContent: 'center' },
+  logoInitials: { fontSize: 20, fontWeight: '800' },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  statusText: { fontSize: FONT_SIZES.xs, fontWeight: '700' },
+  nameRow: { flexDirection: 'row', alignItems: 'center' },
+  cardName: { flexShrink: 1, fontSize: 18, lineHeight: 23, fontWeight: '800', color: COLORS.text },
+  cardMeta: { marginTop: 2, fontSize: FONT_SIZES.sm, color: MUTED },
+  cardBlurb: { fontSize: FONT_SIZES.base, lineHeight: 20, color: COLORS.text },
+  facts: { flexDirection: 'row', gap: SPACING.sm },
+  fact: { flex: 1, paddingHorizontal: 10, paddingVertical: SPACING.sm, borderRadius: 12, backgroundColor: '#F4F2FA' },
+  factLabel: { fontSize: 11, fontWeight: '600', color: MUTED },
+  factValue: { marginTop: 2, fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.text },
+  actions: { flexDirection: 'row', gap: SPACING.sm },
+  primaryBtn: { flex: 1, minHeight: 46, borderRadius: 14, backgroundColor: INK, alignItems: 'center', justifyContent: 'center' },
+  primaryBtnText: { color: COLORS.white, fontSize: FONT_SIZES.base, fontWeight: '700' },
+  iconBtn: { width: 46, height: 46, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.white, alignItems: 'center', justifyContent: 'center' },
+
+  // Empty and footer
+  empty: { padding: SPACING.xxl, borderRadius: RADIUS.md, backgroundColor: COLORS.white, borderWidth: 1, borderStyle: 'dashed', borderColor: COLORS.lavenderAccent, alignItems: 'center' },
+  emptyTitle: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text, textAlign: 'center' },
+  emptyText: { marginTop: 6, fontSize: FONT_SIZES.base, lineHeight: 20, color: MUTED, textAlign: 'center' },
+  emptyBtn: { marginTop: SPACING.lg, minHeight: 44, paddingHorizontal: SPACING.xl, borderRadius: 14, backgroundColor: INK, alignItems: 'center', justifyContent: 'center' },
+  emptyBtnText: { color: COLORS.white, fontSize: FONT_SIZES.base, fontWeight: '700' },
+  suggest: {
+    marginTop: SPACING.xl, flexDirection: 'row', alignItems: 'center', gap: SPACING.md, padding: SPACING.lg,
+    borderRadius: RADIUS.md, backgroundColor: COLORS.white, borderWidth: 1, borderColor: COLORS.border,
   },
-  stateOption: { paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-  stateOptionActive: { backgroundColor: COLORS.lavender },
-  stateOptionText: { fontSize: FONT_SIZES.sm, color: COLORS.text },
-  stateOptionTextActive: { color: COLORS.purple, fontWeight: '700' },
-  filterRow: { flexDirection: 'row', gap: SPACING.sm, flexWrap: 'wrap' },
-  filterPill: {
-    borderRadius: RADIUS.pill, paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs,
-    borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg,
-  },
-  filterPillActive: { backgroundColor: COLORS.purple, borderColor: COLORS.purple },
-  filterPillText: { fontSize: FONT_SIZES.xs, fontWeight: '600', color: COLORS.textMid },
-  filterPillTextActive: { color: COLORS.white },
-  clearBtn: {
-    borderRadius: RADIUS.pill, paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs,
-    borderWidth: 1, borderColor: COLORS.errorBorder, backgroundColor: COLORS.errorBg,
-  },
-  clearBtnText: { fontSize: FONT_SIZES.xs, fontWeight: '600', color: COLORS.errorText },
-  tabsContainer: { paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm, gap: SPACING.xs },
-  tab: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm,
-    borderBottomWidth: 2, borderBottomColor: 'transparent',
-  },
-  tabEmoji: { fontSize: 14 },
-  tabText: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, fontWeight: '500' },
-  featuredSection: { paddingTop: SPACING.md },
-  featuredHeader: { paddingHorizontal: SPACING.lg, marginBottom: SPACING.sm },
-  featuredTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
-  featuredScroll: { paddingHorizontal: SPACING.lg, gap: SPACING.md, paddingBottom: SPACING.sm },
-  featuredCard: {
-    width: 160, backgroundColor: COLORS.white, borderRadius: RADIUS.lg,
-    borderWidth: 1, borderColor: COLORS.border, overflow: 'hidden', ...SHADOWS.sm,
-  },
-  featuredCardTop: {
-    padding: SPACING.md, alignItems: 'center', gap: SPACING.xs,
-  },
-  featuredEmoji: { fontSize: 28 },
-  featuredCardBody: { padding: SPACING.sm },
-  featuredName: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.text, marginBottom: 2 },
-  featuredSpecialty: { fontSize: 11, color: COLORS.textMid },
-  featuredMedicaid: { fontSize: 11, color: COLORS.successText, fontWeight: '600', marginTop: 2 },
-  resultsHeader: { paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm },
-  resultsCount: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, fontWeight: '600' },
-  card: {
-    flexDirection: 'row', backgroundColor: COLORS.white, marginHorizontal: SPACING.lg,
-    marginBottom: SPACING.sm, borderRadius: RADIUS.lg, borderWidth: 1, borderColor: COLORS.border,
-    overflow: 'hidden', ...SHADOWS.sm,
-  },
-  cardLocked: { opacity: 0.7 },
-  cardAccent: { width: 4 },
-  cardBody: { flex: 1, padding: SPACING.md },
-  cardTopRow: { flexDirection: 'row', gap: SPACING.sm, alignItems: 'flex-start', marginBottom: SPACING.sm },
-  cardAvatar: {
-    width: 40, height: 40, borderRadius: RADIUS.sm, alignItems: 'center', justifyContent: 'center',
-  },
-  cardEmoji: { fontSize: 20 },
-  cardTitleBlock: { flex: 1 },
-  cardName: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.text, lineHeight: 18 },
-  cardType: { fontSize: 11, color: COLORS.textMid, marginTop: 2 },
-  lockBadge: {
-    width: 28, height: 28, borderRadius: RADIUS.xs, backgroundColor: COLORS.warningBg,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  lockIcon: { fontSize: 14 },
-  cardBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs, marginBottom: SPACING.sm },
-  acceptingBadge: {
-    backgroundColor: COLORS.successBg, borderRadius: RADIUS.pill, paddingHorizontal: SPACING.sm,
-    paddingVertical: 2, borderWidth: 1, borderColor: COLORS.successBorder,
-  },
-  acceptingText: { fontSize: 10, fontWeight: '700', color: COLORS.successText },
-  waitlistBadge: {
-    backgroundColor: COLORS.warningBg, borderRadius: RADIUS.pill, paddingHorizontal: SPACING.sm,
-    paddingVertical: 2, borderWidth: 1, borderColor: COLORS.warningBorder,
-  },
-  waitlistText: { fontSize: 10, fontWeight: '700', color: COLORS.warningText },
-  medicaidBadge: {
-    backgroundColor: COLORS.mint, borderRadius: RADIUS.pill, paddingHorizontal: SPACING.sm,
-    paddingVertical: 2, borderWidth: 1, borderColor: COLORS.teal,
-  },
-  medicaidText: { fontSize: 10, fontWeight: '700', color: COLORS.successText },
-  verifiedBadge: {
-    backgroundColor: '#FFF8E1', borderRadius: RADIUS.pill, paddingHorizontal: SPACING.sm,
-    paddingVertical: 2, borderWidth: 1, borderColor: '#F59E0B',
-  },
-  verifiedText: { fontSize: 10, fontWeight: '700', color: '#92400E' },
-  onAppBadge: {
-    backgroundColor: '#ffe5db', borderRadius: RADIUS.pill, paddingHorizontal: SPACING.sm,
-    paddingVertical: 2, borderWidth: 1, borderColor: '#ffb8a0',
-  },
-  onAppBadgeText: { fontSize: 10, fontWeight: '800', color: '#8B3A1A' },
-  connectBtn: {
-    flex: 1, backgroundColor: '#ffe5db', borderRadius: RADIUS.pill,
-    paddingVertical: SPACING.xs, alignItems: 'center', borderWidth: 1.5, borderColor: '#ffb8a0',
-  },
-  connectBtnText: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: '#8B3A1A' },
-  cardDesc: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, lineHeight: 17, marginBottom: SPACING.sm },
-  cardTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginBottom: SPACING.sm },
-  tag: { backgroundColor: COLORS.lavender, borderRadius: 4, paddingHorizontal: SPACING.sm, paddingVertical: 2 },
-  tagText: { fontSize: 10, color: COLORS.purpleDark, fontWeight: '600' },
-  cardActions: { flexDirection: 'row', gap: SPACING.sm, alignItems: 'center' },
-  callBtn: {
-    backgroundColor: COLORS.successBg, borderRadius: RADIUS.pill, paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs, borderWidth: 1, borderColor: COLORS.successBorder,
-  },
-  callBtnText: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.successText },
-  detailBtn: {
-    backgroundColor: COLORS.lavender, borderRadius: RADIUS.pill, paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs, borderWidth: 1, borderColor: COLORS.lavenderAccent,
-  },
-  detailBtnText: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.purple },
-  lockedHint: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, fontStyle: 'italic', marginTop: SPACING.xs },
-  emptyState: { alignItems: 'center', padding: SPACING.xxxl },
-  emptyEmoji: { fontSize: 40, marginBottom: SPACING.md },
-  emptyTitle: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: COLORS.text, marginBottom: SPACING.sm },
-  emptyText: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, textAlign: 'center' },
-  premiumGate: { marginHorizontal: SPACING.lg, marginBottom: SPACING.md },
-  premiumGateInner: {
-    backgroundColor: COLORS.lavender, borderRadius: RADIUS.lg, padding: SPACING.xl,
-    alignItems: 'center', borderWidth: 1.5, borderColor: COLORS.lavenderAccent,
-  },
-  premiumGateEmoji: { fontSize: 36, marginBottom: SPACING.sm },
-  premiumGateTitle: { fontSize: FONT_SIZES.lg, fontWeight: '800', color: COLORS.purpleDark, marginBottom: SPACING.sm, textAlign: 'center' },
-  premiumGateText: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, textAlign: 'center', lineHeight: 18, marginBottom: SPACING.lg },
-  premiumGateBtn: {
-    backgroundColor: COLORS.purple, borderRadius: RADIUS.pill,
-    paddingHorizontal: SPACING.xxxl, paddingVertical: SPACING.md,
-  },
-  premiumGateBtnText: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.white },
-  submitCta: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACING.md,
-    backgroundColor: '#FFF8E1', marginHorizontal: SPACING.lg, marginBottom: SPACING.md,
-    borderRadius: RADIUS.lg, padding: SPACING.lg, borderWidth: 1, borderColor: '#F59E0B',
-  },
-  submitCtaEmoji: { fontSize: 24 },
-  submitCtaTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: '#92400E' },
-  submitCtaText: { fontSize: FONT_SIZES.xs, color: COLORS.warningText },
-  submitCtaArrow: { fontSize: FONT_SIZES.lg, color: '#92400E', fontWeight: '700' },
-  cityBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#E0F2FE', borderRadius: RADIUS.pill,
-    paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs,
-    borderWidth: 1, borderColor: '#7DD3FC',
-  },
-  cityBadgeText: { fontSize: FONT_SIZES.xs, fontWeight: '600', color: '#0369A1' },
-  cityBadgeClear: { fontSize: 12, color: '#0369A1', fontWeight: '700', paddingLeft: 2 },
-  // Weaved live provider cards
-  weavedLiveCard: { flexDirection: 'row', alignItems: 'flex-start', backgroundColor: COLORS.white, marginHorizontal: SPACING.lg, marginBottom: SPACING.sm, borderRadius: RADIUS.lg, padding: SPACING.md, gap: SPACING.sm, borderLeftWidth: 3, borderLeftColor: COLORS.purple, ...SHADOWS.sm },
-  weavedLiveAccent: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, backgroundColor: COLORS.purple, borderTopLeftRadius: RADIUS.lg, borderBottomLeftRadius: RADIUS.lg },
-  weavedLiveAvatar: { width: 44, height: 44, borderRadius: 12, backgroundColor: COLORS.lavender, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  weavedLiveEmoji: { fontSize: 22 },
-  weavedLiveBody: { flex: 1, gap: 3 },
-  weavedLiveBadgeRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  weavedLiveOnAppBadge: { backgroundColor: COLORS.lavender, borderRadius: RADIUS.pill, paddingHorizontal: 8, paddingVertical: 2 },
-  weavedLiveOnAppText: { fontSize: 10, color: COLORS.purple, fontWeight: '700' },
-  weavedMedicaidBadge: { backgroundColor: '#D1FAE5', borderRadius: RADIUS.pill, paddingHorizontal: 8, paddingVertical: 2 },
-  weavedMedicaidText: { fontSize: 10, color: '#065F46', fontWeight: '700' },
-  weavedLiveName: { fontSize: FONT_SIZES.sm, fontWeight: '800', color: COLORS.text },
-  weavedLiveSub: { fontSize: FONT_SIZES.xs, color: COLORS.textMid },
-  weavedLiveSpecialty: { fontSize: FONT_SIZES.xs, color: COLORS.purple, fontWeight: '600' },
-  weavedLiveBio: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, lineHeight: 16, marginTop: 2 },
-  weavedLiveRequestBtn: { backgroundColor: COLORS.purple, borderRadius: RADIUS.md, paddingHorizontal: SPACING.sm, paddingVertical: SPACING.xs, alignSelf: 'center', flexShrink: 0 },
-  weavedLiveRequestText: { fontSize: FONT_SIZES.xs, color: '#fff', fontWeight: '700' },
-  liveSection: { marginHorizontal: SPACING.lg, marginTop: SPACING.md, marginBottom: SPACING.sm },
-  liveSectionHeader: { marginBottom: SPACING.sm },
-  liveSectionTitle: { fontSize: FONT_SIZES.base, fontWeight: '800', color: COLORS.purpleDark, marginBottom: 2 },
-  liveSectionSub: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, lineHeight: 16 },
-  liveCard: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: '#F5F0FF', borderRadius: RADIUS.lg, padding: SPACING.md,
-    marginBottom: SPACING.sm, borderWidth: 1.5, borderColor: COLORS.lavenderAccent, ...SHADOWS.sm,
-  },
-  liveCardLeft: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, flex: 1 },
-  liveCardAvatar: {
-    width: 40, height: 40, borderRadius: RADIUS.sm, backgroundColor: COLORS.lavender,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  liveCardEmoji: { fontSize: 20 },
-  liveCardName: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.text },
-  liveCardPractice: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, marginTop: 1 },
-  liveCardSpecialty: { fontSize: FONT_SIZES.xs, color: COLORS.purple, fontWeight: '600', marginTop: 2 },
-  liveCardMedicaid: { fontSize: 10, color: COLORS.teal, fontWeight: '700', marginTop: 2 },
-  liveCardBadge: {
-    backgroundColor: COLORS.purple, borderRadius: RADIUS.pill,
-    paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs,
-  },
-  liveCardBadgeText: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.white },
-  medTypeRow: { paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm, gap: SPACING.sm },
-  medTypeChip: {
-    borderRadius: RADIUS.pill, paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm,
-    borderWidth: 1.5, borderColor: '#10B981', backgroundColor: COLORS.white,
-  },
-  medTypeChipActive: { backgroundColor: '#10B981' },
-  medTypeText: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: '#10B981' },
-  medTypeTextActive: { color: COLORS.white },
+  suggestTitle: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text },
+  suggestText: { marginTop: 2, fontSize: FONT_SIZES.sm, color: MUTED },
+
+  // State picker
+  modalScrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
+  modalSheet: { maxHeight: '70%', backgroundColor: COLORS.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: SPACING.xl, paddingTop: SPACING.md },
+  modalHandle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: COLORS.border, marginBottom: SPACING.md },
+  modalTitle: { fontSize: FONT_SIZES.xl, fontWeight: '800', color: COLORS.text, marginBottom: SPACING.md },
+  stateOption: { minHeight: 46, justifyContent: 'center', paddingHorizontal: SPACING.md, borderRadius: 12 },
+  stateOptionOn: { backgroundColor: '#F4F0FF' },
+  stateOptionText: { fontSize: FONT_SIZES.md, color: COLORS.text },
+  stateOptionTextOn: { fontWeight: '700', color: INK },
 });
