@@ -95,6 +95,7 @@ export default function SettingsScreen() {
     email_updates: false,
   });
   const [deleting, setDeleting] = useState(false);
+  const [profoundOn, setProfoundOn] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
   const [impersonating, setImpersonating] = useState(false);
   const adminTaps = useRef(0);
@@ -118,7 +119,11 @@ export default function SettingsScreen() {
         ...NOTIF_ITEMS.map(n => n.key),
       ]);
       // Prefer childManager data; fall back to legacy ap_profile
-      if (profileRaw[1]) setProfile(JSON.parse(profileRaw[1]));
+      if (profileRaw[1]) {
+        const parsed = JSON.parse(profileRaw[1]);
+        setProfile(parsed);
+        setProfoundOn(Array.isArray(parsed?.concerns) && parsed.concerns.includes('profound'));
+      }
       else {
         const legacy = await AsyncStorage.getItem('ap_profile');
         if (legacy) setProfile(JSON.parse(legacy));
@@ -362,6 +367,24 @@ export default function SettingsScreen() {
     );
   };
 
+  // Turns the dashboard's profound autism mode on or off. It is the same choice
+  // families make at sign-up ("Profound Autism or Extreme Behaviors"), stored in
+  // the profile's concerns list, so the dashboard picks it up next time it opens.
+  const toggleProfound = async () => {
+    const next = !profoundOn;
+    setProfoundOn(next);
+    try {
+      const raw = await AsyncStorage.getItem('profile');
+      const current = raw ? JSON.parse(raw) : {};
+      const concerns: string[] = Array.isArray(current.concerns) ? current.concerns.filter((c: string) => c !== 'profound') : [];
+      if (next) concerns.push('profound');
+      await AsyncStorage.setItem('profile', JSON.stringify({ ...current, concerns }));
+    } catch {
+      setProfoundOn(!next);
+      Alert.alert('Could not save', 'Please try again.');
+    }
+  };
+
   const Row = ({ icon, title, subtitle, onPress, value, isSwitch, destructive }: {
     icon: string; title: string; subtitle?: string;
     onPress?: () => void; value?: boolean;
@@ -584,6 +607,19 @@ export default function SettingsScreen() {
         <Text style={styles.notifNote}>
           We ask before anything is shared, and you're always in control here.
         </Text>
+
+        {/* DASHBOARD */}
+        <Text style={styles.sectionLabel}>{t('DASHBOARD', 'PANEL')}</Text>
+        <View style={styles.card}>
+          <Row
+            icon="🧭"
+            title={t('Profound autism tools up front', 'Herramientas de autismo profundo al frente')}
+            subtitle={t('Puts SOS+ and the high support tools at the top of your dashboard.', 'Pone SOS+ y las herramientas de alto apoyo al inicio de tu panel.')}
+            isSwitch
+            value={profoundOn}
+            onPress={toggleProfound}
+          />
+        </View>
 
         {/* YOUR JOURNEY */}
         <Text style={styles.sectionLabel}>YOUR JOURNEY</Text>

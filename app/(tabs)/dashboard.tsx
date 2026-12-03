@@ -30,12 +30,10 @@ import {
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
-import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useIsPremium } from '../../hooks/useIsPremium';
 import { useLanguage } from '../../lib/LanguageContext';
-import { trackPathwayOpened, trackPaywallViewed } from '../../lib/analytics';
+import { trackPathwayOpened } from '../../lib/analytics';
 import { useActiveChild } from '../../services/childManager';
 import { nextAppointmentDate } from '../../lib/serviceNotifications';
 import HamburgerMenu from '../../components/HamburgerMenu';
@@ -78,8 +76,41 @@ const C = {
   transitionAccent:'#9D84B7',
 };
 
-// Brand rainbow gradient (from app/index.tsx)
-const RAINBOW: readonly [string, string, ...string[]] = ['#FF6B6B', '#FFA500', '#FFD93D', '#6BCB77', '#4D96FF', '#9D84B7'];
+// Brand rainbow in the pastel brand colours (the accent set from lib/theme.ts).
+const SOS_INK = '#9A2E2E'; // deep red that passes contrast on white and on the peach card
+const PASTEL_RAINBOW = [C.peachAccent, C.yellowAccent, C.mintAccent, C.blueAccent, C.lavenderAccent];
+
+type IonName = keyof typeof Ionicons.glyphMap;
+
+// Profound autism mode: when a family has chosen "Profound Autism or Extreme
+// Behaviors", these tools sit on the dashboard itself instead of behind one row.
+// (ABC Logger is not listed until it is released.)
+const PROFOUND_GROUPS: { en: string; es: string; tint: string; ink: string; tools: { id: string; en: string; es: string; ion: IonName; route: string }[] }[] = [
+  { en: 'In the moment', es: 'En el momento', tint: C.peach, ink: '#9A4A1E', tools: [
+    { id: 'sos_plus',     en: 'SOS+',           es: 'SOS+',                ion: 'help-buoy-outline',  route: '/profound-autism/sos-plus' },
+    { id: 'is_it_pain',   en: 'Is it pain?',    es: '¿Es dolor?',          ion: 'pulse-outline',      route: '/profound-autism/is-it-pain' },
+    { id: 'bigger',       en: 'Bigger than me', es: 'Más grande que yo',   ion: 'shield-outline',     route: '/profound-autism/bigger-than-me' },
+  ] },
+  { en: 'At home', es: 'En casa', tint: C.blue, ink: '#2C5F8A', tools: [
+    { id: 'safety',       en: 'Safety at home',   es: 'Seguridad en casa',   ion: 'home-outline',      route: '/profound-autism/safety-at-home' },
+    { id: 'smearing',     en: 'Smearing tracker', es: 'Registro de embarre', ion: 'clipboard-outline', route: '/profound-autism/poop-smearing' },
+    { id: 'medication',   en: 'Medication guide', es: 'Guía de medicamentos', ion: 'medical-outline',  route: '/profound-autism/medication-guide' },
+  ] },
+  { en: 'Finding help', es: 'Buscar ayuda', tint: C.mint, ink: '#0A7A5A', tools: [
+    { id: 'programs',     en: 'Program finder',    es: 'Buscar programas',      ion: 'search-outline',    route: '/profound-autism/program-finder' },
+    { id: 'waitlist',     en: 'Waitlist survival', es: 'Sobrevivir la espera',  ion: 'hourglass-outline', route: '/profound-autism/waitlist-survival' },
+    { id: 'community',    en: 'Community',         es: 'Comunidad',             ion: 'people-outline',    route: '/profound-autism/community' },
+  ] },
+];
+
+// Tints for the date tiles in "Coming up", cycled per row.
+const EVENT_LOOKS = [
+  { tint: C.mint, ink: '#0A7A5A' },
+  { tint: C.yellow, ink: '#7A6020' },
+  { tint: C.blue, ink: '#2C5F8A' },
+  { tint: C.peach, ink: '#9A4A1E' },
+  { tint: C.lavender, ink: C.purpleDark },
+];
 
 const SP = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24 };
 const R  = { xs: 6, sm: 10, md: 18, lg: 24, pill: 99 };
@@ -112,11 +143,11 @@ const DEFAULT_CHIPS = ['diagnosis', 'medicaid', 'waivers', 'school', 'behavior']
 
 // ─── Tool tiles config ─────────────────────────────────────────────────────────
 const ALL_TOOLS = [
-  { id: 'sos',        icon: '🆘', name: 'In-the-Moment',      route: '/parenting-pathways', bg: C.peach,   border: C.peachAccent,    textColor: '#8A2C4A' },
-  { id: 'translator', icon: '💬', name: 'Provider Translator', route: '/provider-translator', bg: C.blue,  border: C.blueAccent,     textColor: '#2C5F8A' },
-  { id: 'safespace',  icon: '🧘', name: 'Safe Space',          route: '/safe-space',          bg: C.mint,  border: C.mintAccent,     textColor: '#0A7A5A' },
-  { id: 'prep',       icon: '🩺', name: 'Provider Prep',       route: '/provider-prep',       bg: C.lavender, border: C.lavenderAccent, textColor: C.purpleDark },
-  { id: 'learning',   icon: '📚', name: 'Learning',            route: '/(tabs)/explore',      bg: C.yellow, border: C.yellowAccent,  textColor: '#7A6020' },
+  { id: 'sos',        icon: '🆘', ion: 'help-buoy-outline' as IonName, name: 'In the moment',      route: '/parenting-pathways', bg: C.peach,   border: C.peachAccent,    textColor: '#9A4A1E' },
+  { id: 'translator', icon: '💬', ion: 'chatbubbles-outline' as IonName, name: 'Provider Translator', route: '/provider-translator', bg: C.blue,  border: C.blueAccent,     textColor: '#2C5F8A' },
+  { id: 'safespace',  icon: '🧘', ion: 'people-outline' as IonName, name: 'Safe Space',          route: '/safe-space',          bg: C.mint,  border: C.mintAccent,     textColor: '#0A7A5A' },
+  { id: 'prep',       icon: '🩺', ion: 'medkit-outline' as IonName, name: 'Provider Prep',       route: '/provider-prep',       bg: C.lavender, border: C.lavenderAccent, textColor: C.purpleDark },
+  { id: 'learning',   icon: '📚', ion: 'book-outline' as IonName, name: 'Learning',            route: '/(tabs)/explore',      bg: C.yellow, border: C.yellowAccent,  textColor: '#7A6020' },
 ];
 const DEFAULT_PINNED = ['sos', 'translator', 'safespace'];
 
@@ -133,7 +164,6 @@ export default function DashboardScreen() {
   const router        = useRouter();
   const insets        = useSafeAreaInsets();
   const { t }         = useLanguage();
-  const { isPremium } = useIsPremium();
   const { child, childId } = useActiveChild();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -151,6 +181,7 @@ export default function DashboardScreen() {
   const [pinnedTools,      setPinnedTools]      = useState<string[]>(DEFAULT_PINNED);
   const [serviceEvents,    setServiceEvents]    = useState<{ title: string; date: Date; icon: string; color: string }[]>([]);
   const [showPinManager,   setShowPinManager]   = useState(false);
+  const [lastPathway,      setLastPathway]      = useState<string | null>(null);
   const [draftPinned,      setDraftPinned]      = useState<string[]>(DEFAULT_PINNED);
 
   // ── Notification permission primer ───────────────────────────────────────────
@@ -232,6 +263,7 @@ export default function DashboardScreen() {
       ]);
 
       if (rawParentName) setParentName(rawParentName);
+      AsyncStorage.getItem('ap_last_pathway').then((v) => { if (v) setLastPathway(v); }).catch(() => {});
 
       // Provider Mode: redirect to provider dashboard
       // Cross-check against stored profile to prevent stale flag from affecting parent accounts
@@ -357,6 +389,8 @@ export default function DashboardScreen() {
     {
       id: 'observations',
       icon: '📓',
+      ion: 'create-outline' as IonName,
+      ink: C.purpleDark as string,
       name: t('Observations', 'Observaciones'),
       route: '/observations',
       progress: Math.min(obsCount, 7),
@@ -371,6 +405,8 @@ export default function DashboardScreen() {
     ...(diagnosisStep > 0 ? [{
       id: 'diagnosis',
       icon: '🔍',
+      ion: 'search-outline' as IonName,
+      ink: '#2C5F8A' as string,
       name: t('Diagnosis Journey', 'Camino al Diagnóstico'),
       route: '/diagnosis',
       progress: diagnosisStep,
@@ -383,6 +419,8 @@ export default function DashboardScreen() {
     ...(medicaidProgress > 0 ? [{
       id: 'medicaid',
       icon: '💳',
+      ion: 'card-outline' as IonName,
+      ink: C.purpleDark as string,
       name: t('Medicaid', 'Medicaid'),
       route: '/medicaid',
       progress: medicaidProgress,
@@ -395,6 +433,8 @@ export default function DashboardScreen() {
     ...(iepProgress > 0 ? [{
       id: 'iep',
       icon: '🏫',
+      ion: 'school-outline' as IonName,
+      ink: '#7A6020' as string,
       name: t('IEP Journey', 'Camino IEP'),
       route: '/iep',
       progress: iepProgress,
@@ -407,6 +447,8 @@ export default function DashboardScreen() {
     ...(waiverProgress > 0 ? [{
       id: 'waiver',
       icon: '🛡️',
+      ion: 'shield-checkmark-outline' as IonName,
+      ink: '#0A7A5A' as string,
       name: t('Waiver Programs', 'Programas de Waiver'),
       route: '/waiver',
       progress: waiverProgress,
@@ -416,19 +458,24 @@ export default function DashboardScreen() {
       iconBg: C.mint,
       quickAdd: null as null,
     }] : []),
-    ...(concerns.includes('profound') ? [{
-      id: 'profound',
-      icon: '🆘',
-      name: t('Profound Autism', 'Autismo Profundo'),
-      route: '/profound-autism',
-      progress: 0,
-      total: 0,
-      sub: t('10 tools for complex needs', '10 herramientas para necesidades complejas'),
-      accent: '#E8A0A0' as const,
-      iconBg: '#FFF0EF',
-      quickAdd: null as null,
-    }] : []),
   ];
+
+  const profoundMode = concerns.includes('profound');
+
+  // The card at the top: the pathway opened most recently from here, if it is still
+  // in progress; otherwise the in-progress pathway that is furthest along.
+  const inProgress = PATHWAY_CARDS.filter((p) => p.id !== 'observations' && p.total > 0 && p.progress > 0 && p.progress < p.total);
+  const heroPathway = inProgress.find((p) => p.id === lastPathway)
+    || [...inProgress].sort((a, b) => (b.progress / b.total) - (a.progress / a.total))[0]
+    || null;
+  const openPathway = (p: { id: string; route: string }) => {
+    trackPathwayOpened(p.id);
+    if (p.id !== 'observations') {
+      setLastPathway(p.id);
+      AsyncStorage.setItem('ap_last_pathway', p.id).catch(() => {});
+    }
+    router.push(p.route as any);
+  };
 
   // ── Pinned tool tiles ─────────────────────────────────────────────────────────
   const pinnedTileData = pinnedTools
@@ -494,396 +541,298 @@ export default function DashboardScreen() {
   };
 
   // ─── Render ──────────────────────────────────────────────────────────────────
+  const hasAvatarImage = !!child?.avatar && (child.avatar.startsWith('file://') || child.avatar.startsWith('content://') || child.avatar.startsWith('http'));
+
   return (
     <View style={styles.container}>
-
-      {/* ── HEADER ─────────────────────────────────────────────────────────── */}
-      <View style={[styles.header, { paddingTop: insets.top + SP.md }]}>
-        <View style={styles.headerLeft}>
-          <Text style={styles.greetingSmall}>{greeting}</Text>
-          <Text style={styles.greetingName}>
-            {t(`Hello, ${parentFirst || 'there'}!`, `¡Hola, ${parentFirst || 'amigo/a'}!`)}
-          </Text>
-          <Text style={styles.greetingSub}>
-            {t(`How can we help ${displayName} today?`, `¿Cómo podemos ayudar a ${displayName} hoy?`)}
-          </Text>
-        </View>
-        <TouchableOpacity style={styles.avatarCircle} onPress={() => setMenuOpen(true)}>
-          {child?.avatar && (child.avatar.startsWith('file://') || child.avatar.startsWith('content://') || child.avatar.startsWith('http')) ? (
-            <Image source={{ uri: child.avatar }} style={styles.avatarImage} />
-          ) : child?.avatar && /\p{Emoji}/u.test(child.avatar) ? (
-            <Text style={styles.avatarEmoji}>{child.avatar}</Text>
-          ) : child?.name ? (
-            <Text style={styles.avatarText}>
-              {child.name.slice(0, 2).toUpperCase()}
-            </Text>
-          ) : (
-            <Text style={styles.avatarText}>
-              {(parentFirst || 'A').charAt(0).toUpperCase()}
-            </Text>
-          )}
-        </TouchableOpacity>
-      </View>
-
-      {/* ── RAINBOW BAR ────────────────────────────────────────────────────── */}
-      <LinearGradient
-        colors={RAINBOW}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 0 }}
-        style={styles.rainbowBar}
-      />
-
-      {/* ── SCROLLABLE CONTENT ─────────────────────────────────────────────── */}
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + (isPremium ? 20 : 90) }]}
+        contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + SP.lg }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Search */}
-        <View style={styles.searchWrap}>
-          <Ionicons name="search-outline" size={18} color={C.textLight} style={styles.searchIcon} />
+        {/* ── Greeting ─────────────────────────────────────────────────────── */}
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <Text style={styles.greetingSmall}>{greeting}</Text>
+            <Text style={styles.greetingName} accessibilityRole="header">
+              {t(`Hello, ${parentFirst || 'there'}`, `Hola, ${parentFirst || 'amigo/a'}`)}
+            </Text>
+            <Text style={styles.greetingSub}>
+              {t(`How can we help ${displayName} today?`, `¿Cómo podemos ayudar a ${displayName} hoy?`)}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.avatar} onPress={() => setMenuOpen(true)}
+            accessibilityRole="button" accessibilityLabel={t('Open menu and switch child', 'Abrir menú y cambiar de niño')}
+          >
+            {hasAvatarImage ? (
+              <Image source={{ uri: child!.avatar! }} style={styles.avatarImage} />
+            ) : child?.avatar && /\p{Emoji}/u.test(child.avatar) ? (
+              <Text style={styles.avatarEmoji}>{child.avatar}</Text>
+            ) : (
+              <Text style={styles.avatarText}>
+                {child?.name ? child.name.slice(0, 2).toUpperCase() : (parentFirst || 'A').charAt(0).toUpperCase()}
+              </Text>
+            )}
+          </TouchableOpacity>
+        </View>
+
+        {/* Brand rainbow, in the pastel brand colours */}
+        <View style={styles.rainbow} accessible={false}>
+          {PASTEL_RAINBOW.map((c) => <View key={c} style={[styles.rainbowSeg, { backgroundColor: c }]} />)}
+        </View>
+
+        {/* ── Search ───────────────────────────────────────────────────────── */}
+        <View style={styles.search}>
+          <Ionicons name="search-outline" size={18} color={C.textMid} />
           <TextInput
             style={styles.searchInput}
-            placeholder={t('Search pathways, tools, resources...', 'Buscar caminos, herramientas...')}
-            placeholderTextColor={C.textLight}
+            placeholder={t('Search pathways, tools, resources', 'Buscar caminos, herramientas, recursos')}
+            placeholderTextColor={C.textMid}
             value={searchQuery}
             onChangeText={setSearchQuery}
             onSubmitEditing={() => handleSearch(searchQuery)}
             returnKeyType="search"
+            accessibilityLabel={t('Search', 'Buscar')}
           />
         </View>
 
-        {/* Priority chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.chipsScroll}
-          contentContainerStyle={styles.chipsContent}
-        >
-          {activeConcerns.map((id) => {
-            const chip = CONCERN_CHIPS[id];
-            if (!chip) return null;
-            return (
-              <TouchableOpacity
-                key={id}
-                style={[styles.chip, { backgroundColor: chip.bg, borderColor: chip.border }]}
-                onPress={() => handleSearch(chip.label)}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.chipIcon}>{chip.icon}</Text>
-                <Text style={[styles.chipLabel, { color: chip.textColor }]}>{chip.label}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-
-        {/* ── UPCOMING EVENTS (next 30 days) ──────────────────────────────────────────── */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionLabel}>{t('UPCOMING EVENTS', 'PRÓXIMOS EVENTOS')}</Text>
-            <TouchableOpacity onPress={() => router.push('/services-tracker' as any)}>
-              <Text style={styles.seeAll}>{t('Services Tracker', 'Rastreador')}</Text>
-            </TouchableOpacity>
-          </View>
-          {upcomingReminders.length === 0 ? (
-            <View style={styles.upcomingEmptyCard}>
-              <Text style={styles.upcomingEmptyIcon}>📅</Text>
-              <Text style={styles.upcomingEmptyTitle}>
-                {PATHWAY_CARDS.length === 1
-                  ? t('Track your appointments here', 'Registra tus citas aquí')
-                  : t("You're all caught up!", '¡Estás al día!')}
-              </Text>
-              <Text style={styles.upcomingEmptySub}>
-                {PATHWAY_CARDS.length === 1
-                  ? t(
-                      'Add therapy sessions, evaluations, or IEP meetings to stay organised.',
-                      'Agrega sesiones de terapia, evaluaciones o reuniones IEP para mantenerte organizado.',
-                    )
-                  : t('No events in the next 30 days.', 'Sin eventos en los próximos 30 días.')}
-              </Text>
-              <TouchableOpacity
-                style={styles.upcomingAddBtn}
-                onPress={() => router.push('/services-tracker' as any)}
-              >
-                <Text style={styles.upcomingAddBtnText}>{t('+ Add to Services Tracker', '+ Agregar al Rastreador')}</Text>
+        {/* ── Pick up where you left off / start here ──────────────────────── */}
+        {profoundMode ? (
+          <>
+            <View style={styles.sosCard}>
+              <View style={styles.sosCardTop}>
+                <View style={styles.sosCardIcon}><Ionicons name="help-buoy-outline" size={24} color={SOS_INK} /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.sosCardTitle} accessibilityRole="header">{t('Hard moment right now?', '¿Un momento difícil ahora?')}</Text>
+                  <Text style={styles.sosCardSub}>{t('SOS+ walks you through it one step at a time.', 'SOS+ te guía paso a paso.')}</Text>
+                </View>
+              </View>
+              <TouchableOpacity style={styles.sosCardBtn} onPress={() => router.push('/profound-autism/sos-plus' as any)} activeOpacity={0.85} accessibilityRole="button">
+                <Text style={styles.sosCardBtnText}>{t('Open SOS+', 'Abrir SOS+')}</Text>
               </TouchableOpacity>
             </View>
-          ) : (
-            upcomingReminders.map((r, i) => (
-              <View key={i} style={styles.reminderCard}>
-                <View style={[styles.reminderAccent, { backgroundColor: r.color }]} />
-                <View style={[styles.reminderIconWrap, { backgroundColor: r.color + '22' }]}>
-                  <Text style={styles.reminderIcon}>{r.icon}</Text>
-                </View>
-                <View style={styles.reminderBody}>
-                  <Text style={styles.reminderTitle}>{r.title}</Text>
-                  <Text style={styles.reminderDate}>{formatReminderDate(r.date)}</Text>
-                </View>
-                <TouchableOpacity
-                  style={styles.calendarBtn}
-                  onPress={() => addToCalendar(r.title, r.date)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Text style={styles.calendarBtnText}>{t('+ Cal', '+ Cal')}</Text>
-                </TouchableOpacity>
-              </View>
-            ))
-          )}
-        </View>
 
-        {/* ── YOUR PATHWAYS ──────────────────────────────────────────────── */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionLabel}>{t('YOUR PATHWAYS', 'TUS CAMINOS')}</Text>
-            <TouchableOpacity onPress={() => router.push('/tools' as any)}>
-              <Text style={styles.seeAll}>{t('See All', 'Ver Todo')}</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* ── First-time welcome card (only when no pathways started yet) ── */}
-          {PATHWAY_CARDS.length === 1 && (
-            <View style={styles.firstTimeCard}>
-              <LinearGradient
-                colors={['#F3F0FF', '#EDE8FF']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.firstTimeCardInner}
-              >
-                <Text style={styles.firstTimeTitle}>
-                  👋 {t("You're all set — here's where to start!", '¡Todo listo — aquí es donde empezar!')}
-                </Text>
-                <Text style={styles.firstTimeSub}>
-                  {t(
-                    'Autism Pathways is your free guide through every step of the journey. Pick one to begin:',
-                    'Autism Pathways es tu guía gratuita en cada paso del camino. Elige uno para comenzar:',
+            {PROFOUND_GROUPS.map((g, gi) => (
+              <View key={g.en} style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle} accessibilityRole="header">{t(g.en, g.es)}</Text>
+                  {gi === 0 && (
+                    <TouchableOpacity style={styles.sectionLink} onPress={() => router.push('/profound-autism' as any)} accessibilityRole="button">
+                      <Text style={styles.sectionLinkText}>{t('See all', 'Ver todo')}</Text>
+                    </TouchableOpacity>
                   )}
-                </Text>
-
-                {/* Action row */}
-                <View style={styles.firstTimeActions}>
-                  <TouchableOpacity
-                    style={styles.firstTimeAction}
-                    onPress={() => router.push('/tools' as any)}
-                    activeOpacity={0.82}
-                  >
-                    <View style={[styles.firstTimeActionIcon, { backgroundColor: C.blue }]}>
-                      <Text style={styles.firstTimeActionEmoji}>🗺️</Text>
-                    </View>
-                    <Text style={styles.firstTimeActionLabel}>{t('Start a\nPathway', 'Iniciar un\nCamino')}</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.firstTimeAction}
-                    onPress={() => router.push('/observations/new-entry' as any)}
-                    activeOpacity={0.82}
-                  >
-                    <View style={[styles.firstTimeActionIcon, { backgroundColor: C.lavender }]}>
-                      <Text style={styles.firstTimeActionEmoji}>📓</Text>
-                    </View>
-                    <Text style={styles.firstTimeActionLabel}>{t('Log an\nObservation', 'Registrar una\nObservación')}</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.firstTimeAction}
-                    onPress={() => router.push('/provider-directory' as any)}
-                    activeOpacity={0.82}
-                  >
-                    <View style={[styles.firstTimeActionIcon, { backgroundColor: C.mint }]}>
-                      <Text style={styles.firstTimeActionEmoji}>🩺</Text>
-                    </View>
-                    <Text style={styles.firstTimeActionLabel}>{t('Find a\nProvider', 'Buscar un\nProveedor')}</Text>
-                  </TouchableOpacity>
                 </View>
-
-                <Text style={styles.firstTimeNote}>
-                  {t('Everything above is free — no credit card needed.', 'Todo lo de arriba es gratis — sin tarjeta de crédito.')}
-                </Text>
-              </LinearGradient>
+                <View style={styles.toolRow}>
+                  {g.tools.map((tool) => (
+                    <TouchableOpacity key={tool.id} style={styles.toolTile} onPress={() => router.push(tool.route as any)} activeOpacity={0.85} accessibilityRole="button">
+                      <View style={[styles.toolIcon, { backgroundColor: g.tint }]}>
+                        <Ionicons name={tool.ion} size={20} color={g.ink} />
+                      </View>
+                      <Text style={styles.toolLabel}>{t(tool.en, tool.es)}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            ))}
+          </>
+        ) : heroPathway ? (
+          <View style={styles.hero}>
+            <Text style={styles.heroEyebrow}>{t('Pick up where you left off', 'Continúa donde lo dejaste')}</Text>
+            <View>
+              <Text style={styles.heroTitle} accessibilityRole="header">{heroPathway.name}</Text>
+              <Text style={styles.heroSub}>{heroPathway.sub}</Text>
             </View>
-          )}
-
-          {PATHWAY_CARDS.map((p) => {
-            const pct = p.total > 0 ? Math.round((p.progress / p.total) * 100) : 0;
-            return (
-              <TouchableOpacity
-                key={p.id}
-                style={styles.pathwayCard}
-                onPress={() => { trackPathwayOpened(p.id); router.push(p.route as any); }}
-                activeOpacity={0.85}
-              >
-                {/* Left accent stripe */}
-                {p.accent === 'rainbow' ? (
-                  <LinearGradient
-                    colors={RAINBOW}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 0, y: 1 }}
-                    style={styles.pathwayAccent}
-                  />
-                ) : (
-                  <View style={[styles.pathwayAccent, { backgroundColor: p.accent as string }]} />
-                )}
-
-                {/* Icon */}
-                <View style={[styles.pathwayIconWrap, { backgroundColor: p.iconBg }]}>
-                  <Text style={styles.pathwayIcon}>{p.icon}</Text>
-                </View>
-
-                {/* Body */}
-                <View style={styles.pathwayBody}>
-                  <Text style={styles.pathwayName}>{p.name}</Text>
-                  <Text style={styles.pathwaySub}>{p.sub}</Text>
-                  <View style={styles.progressTrack}>
-                    {p.accent === 'rainbow' ? (
-                      <LinearGradient
-                        colors={RAINBOW}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 0 }}
-                        style={[styles.progressFill, { width: `${Math.max(pct, 4)}%` as any }]}
-                      />
-                    ) : (
-                      <View style={[styles.progressFill, { width: `${Math.max(pct, 4)}%` as any, backgroundColor: p.accent as string }]} />
-                    )}
-                  </View>
-                </View>
-
-                {/* Right: quick-add or resume */}
-                {p.quickAdd ? (
-                  <TouchableOpacity
-                    style={styles.quickAddBtn}
-                    onPress={(e) => { e.stopPropagation(); router.push(p.quickAdd as any); }}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <Text style={styles.quickAddText}>+</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <Text style={[styles.resumeLink, { color: p.accent as string }]}>
-                    {t('Resume', 'Continuar')} →
-                  </Text>
-                )}
-              </TouchableOpacity>
-            );
-          })}
-
-        </View>
-
-        {/* ── PINNED TOOLS ───────────────────────────────────────────────── */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionLabel}>{t('PINNED TOOLS', 'HERRAMIENTAS FIJADAS')}</Text>
-            <TouchableOpacity onPress={openPinManager} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Text style={styles.seeAll}>{t('Edit', 'Editar')}</Text>
+            <View style={styles.heroSteps} accessible accessibilityLabel={heroPathway.sub}>
+              {Array.from({ length: heroPathway.total }).map((_, i) => (
+                <View
+                  key={i}
+                  style={[styles.heroStep, { backgroundColor: i < heroPathway.progress ? PASTEL_RAINBOW[i % PASTEL_RAINBOW.length] : 'rgba(255,255,255,0.28)' }]}
+                />
+              ))}
+            </View>
+            <TouchableOpacity style={styles.heroBtn} onPress={() => openPathway(heroPathway)} activeOpacity={0.85} accessibilityRole="button">
+              <Text style={styles.heroBtnText}>{t('Continue', 'Continuar')}</Text>
             </TouchableOpacity>
           </View>
-          <View style={styles.pinnedRow}>
-            {pinnedTileData.map((tool) => (
-              <TouchableOpacity
-                key={tool.id}
-                style={[styles.pinnedTile, { backgroundColor: tool.bg, borderColor: tool.border }]}
-                onPress={() => router.push(tool.route as any)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.pinnedIcon}>{tool.icon}</Text>
-                <Text style={[styles.pinnedLabel, { color: tool.textColor }]}>{tool.name}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-
-        {/* ── UPGRADE BANNER (non-premium) / PREMIUM TOOLS BAR (premium) ── */}
-        {!isPremium ? (
-          <TouchableOpacity
-            style={styles.upgradeBannerWrap}
-            onPress={() => { trackPaywallViewed('dashboard'); router.push('/paywall/premium-features' as any); }}
-            activeOpacity={0.9}
-          >
-            <LinearGradient
-              colors={[C.purpleDark, C.purple]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.upgradeBannerInner}
-            >
-              <View style={styles.upgradeLeft}>
-                <Text style={styles.upgradeTitle}>⭐ {t('Unlock Premium Access', 'Desbloquea el Acceso Premium')}</Text>
-                <Text style={styles.upgradeSub}>
-                  {t('891+ providers, AI Transition Guide, IEP Recorder, and more.', '891+ proveedores, Guía de Transición IA, y más.')}
-                </Text>
-              </View>
-              <Text style={styles.upgradeArrow}>→</Text>
-            </LinearGradient>
-          </TouchableOpacity>
         ) : (
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionLabel}>⭐ {t('YOUR TOOLS', 'TUS HERRAMIENTAS')}</Text>
+          <View style={styles.hero}>
+            <Text style={styles.heroEyebrow}>{t('Start here', 'Empieza aquí')}</Text>
+            <View>
+              <Text style={styles.heroTitle} accessibilityRole="header">{t('Choose your first step', 'Elige tu primer paso')}</Text>
+              <Text style={styles.heroSub}>
+                {t('Every tool is free. Pick whichever fits today.', 'Todas las herramientas son gratis. Elige la que te sirva hoy.')}
+              </Text>
             </View>
-            <View style={styles.premiumToolsRow}>
+            <View style={styles.heroStarts}>
               {[
-                { icon: '🗺️', label: t('Transition\nGuide', 'Guía de\nTransición'), route: '/transition' },
-                { icon: '🎙️', label: t('IEP\nRecorder', 'Grabadora\nIEP'), route: '/iep/meeting-recorder' },
-                { icon: '🏥', label: t('Provider\nDirectory', 'Directorio'), route: '/provider-directory' },
-                { icon: '📊', label: t('Trends', 'Tendencias'), route: '/observations/trends' },
-              ].map((tool) => (
-                <TouchableOpacity
-                  key={tool.route}
-                  style={styles.premiumToolTile}
-                  onPress={() => router.push(tool.route as any)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.premiumToolIcon}>{tool.icon}</Text>
-                  <Text style={styles.premiumToolLabel}>{tool.label}</Text>
+                { ion: 'map-outline' as IonName, label: t('Start a pathway', 'Iniciar un camino'), route: '/tools' },
+                { ion: 'create-outline' as IonName, label: t('Log an observation', 'Registrar una observación'), route: '/observations/new-entry' },
+                { ion: 'medkit-outline' as IonName, label: t('Find a provider', 'Buscar un proveedor'), route: '/provider-directory' },
+              ].map((a) => (
+                <TouchableOpacity key={a.route} style={styles.heroStart} onPress={() => router.push(a.route as any)} activeOpacity={0.85} accessibilityRole="button">
+                  <Ionicons name={a.ion} size={20} color={C.purpleDark} />
+                  <Text style={styles.heroStartText}>{a.label}</Text>
+                  <Ionicons name="chevron-forward" size={18} color={C.purpleDark} />
                 </TouchableOpacity>
               ))}
             </View>
           </View>
         )}
 
-        {/* ── FAMILY NAVIGATION CALLOUT ──────────────────────────────────── */}
-        <TouchableOpacity
-          style={styles.supportCallout}
-          onPress={() => router.push('/support' as any)}
-          activeOpacity={0.9}
-        >
-          <View style={styles.supportLeft}>
-            <Text style={styles.supportTitle}>🧭 {t('Family Navigation', 'Navegación Familiar')}</Text>
-            <Text style={styles.supportSub}>
+        {/* ── Coming up (next 30 days) ─────────────────────────────────────── */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle} accessibilityRole="header">{t('Coming up', 'Próximamente')}</Text>
+            <TouchableOpacity style={styles.sectionLink} onPress={() => router.push('/services-tracker' as any)} accessibilityRole="button">
+              <Text style={styles.sectionLinkText}>{t('See all', 'Ver todo')}</Text>
+            </TouchableOpacity>
+          </View>
+          {upcomingReminders.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptyText}>
+                {t('Nothing scheduled in the next 30 days. Add therapy sessions, evaluations or IEP meetings to see them here.',
+                   'Nada programado en los próximos 30 días. Agrega terapias, evaluaciones o reuniones IEP para verlas aquí.')}
+              </Text>
+              <TouchableOpacity style={styles.outlineBtn} onPress={() => router.push('/services-tracker' as any)} accessibilityRole="button">
+                <Ionicons name="add" size={18} color={C.purpleDark} />
+                <Text style={styles.outlineBtnText}>{t('Add to Services Tracker', 'Agregar al Rastreador')}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            upcomingReminders.map((r, i) => {
+              const look = EVENT_LOOKS[i % EVENT_LOOKS.length];
+              return (
+                <View key={`${r.title}-${i}`} style={styles.eventRow}>
+                  <TouchableOpacity style={styles.eventMain} onPress={() => router.push('/services-tracker' as any)} activeOpacity={0.85} accessibilityRole="button">
+                    <View style={[styles.dateTile, { backgroundColor: look.tint }]}>
+                      <Text style={[styles.dateMonth, { color: look.ink }]}>{r.date.toLocaleDateString([], { month: 'short' })}</Text>
+                      <Text style={[styles.dateDay, { color: look.ink }]}>{r.date.getDate()}</Text>
+                    </View>
+                    <View style={styles.eventBody}>
+                      <Text style={styles.eventTitle} numberOfLines={1}>{r.title}</Text>
+                      <Text style={styles.eventWhen}>{formatReminderDate(r.date)}</Text>
+                    </View>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.eventCal} onPress={() => addToCalendar(r.title, r.date)}
+                    accessibilityRole="button" accessibilityLabel={t(`Add ${r.title} to calendar`, `Agregar ${r.title} al calendario`)}
+                  >
+                    <Ionicons name="calendar-outline" size={20} color={C.purpleDark} />
+                  </TouchableOpacity>
+                </View>
+              );
+            })
+          )}
+        </View>
+
+        {/* ── Daily observation ────────────────────────────────────────────── */}
+        <TouchableOpacity style={styles.logBtn} onPress={() => router.push('/observations/new-entry' as any)} activeOpacity={0.85} accessibilityRole="button">
+          <Ionicons name="add" size={20} color={C.purpleDark} />
+          <View>
+            <Text style={styles.logBtnText}>{t("Add today's observation", 'Agregar la observación de hoy')}</Text>
+            {obsCount > 0 && (
+              <Text style={styles.logBtnSub}>{t(`${obsCount} logged this week`, `${obsCount} registradas esta semana`)}</Text>
+            )}
+          </View>
+        </TouchableOpacity>
+
+        {/* ── Your pathways ────────────────────────────────────────────────── */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle} accessibilityRole="header">{t('Your pathways', 'Tus caminos')}</Text>
+            <TouchableOpacity style={styles.sectionLink} onPress={() => router.push('/tools' as any)} accessibilityRole="button">
+              <Text style={styles.sectionLinkText}>{t('See all', 'Ver todo')}</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.listCard}>
+            {PATHWAY_CARDS.map((p, i) => {
+              const pct = p.total > 0 ? Math.round((p.progress / p.total) * 100) : 0;
+              return (
+                <TouchableOpacity
+                  key={p.id} style={[styles.pathwayRow, i > 0 && styles.pathwayRowRule]}
+                  onPress={() => openPathway(p)} activeOpacity={0.85}
+                  accessibilityRole="button" accessibilityLabel={`${p.name}. ${p.sub}`}
+                >
+                  <View style={[styles.iconTile, { backgroundColor: p.iconBg }]}>
+                    <Ionicons name={p.ion} size={21} color={p.ink} />
+                  </View>
+                  <View style={styles.pathwayBody}>
+                    <View style={styles.pathwayTop}>
+                      <Text style={styles.pathwayName} numberOfLines={1}>{p.name}</Text>
+                      <Text style={styles.pathwayStep} numberOfLines={1}>{p.sub}</Text>
+                    </View>
+                    {p.total > 0 && (
+                      <View style={styles.track}>
+                        <View style={[styles.trackFill, { width: `${Math.max(pct, 4)}%` as any, backgroundColor: p.ink }]} />
+                      </View>
+                    )}
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={C.textMid} />
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* ── Quick tools (the tool groups above replace these in profound mode) ── */}
+        {!profoundMode && <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle} accessibilityRole="header">{t('Quick tools', 'Herramientas rápidas')}</Text>
+            <TouchableOpacity style={styles.sectionLink} onPress={openPinManager} accessibilityRole="button">
+              <Text style={styles.sectionLinkText}>{t('Edit', 'Editar')}</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.toolRow}>
+            {pinnedTileData.map((tool) => (
+              <TouchableOpacity key={tool.id} style={styles.toolTile} onPress={() => router.push(tool.route as any)} activeOpacity={0.85} accessibilityRole="button">
+                <View style={[styles.toolIcon, { backgroundColor: tool.bg }]}>
+                  <Ionicons name={tool.ion} size={20} color={tool.textColor} />
+                </View>
+                <Text style={styles.toolLabel}>{tool.name}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>}
+
+        {/* ── Family Navigation ────────────────────────────────────────────── */}
+        <TouchableOpacity style={styles.navCard} onPress={() => router.push('/support' as any)} activeOpacity={0.9} accessibilityRole="button">
+          <View style={{ flex: 1 }}>
+            <Text style={styles.navCardTitle}>{t('Family Navigation', 'Navegación Familiar')}</Text>
+            <Text style={styles.navCardSub}>
               {t('Free 1:1 guidance from parents who have lived this. Reach out anytime.', 'Orientación gratuita de padres que lo han vivido. Escríbenos cuando quieras.')}
             </Text>
           </View>
-          <Text style={styles.supportArrow}>→</Text>
+          <Ionicons name="chevron-forward" size={20} color={C.purpleDark} />
         </TouchableOpacity>
       </ScrollView>
 
-      {/* ── BOTTOM NAV BAR ─────────────────────────────────────────────────── */}
+      {/* ── Bottom bar ─────────────────────────────────────────────────────── */}
       <View style={[styles.bottomNav, { paddingBottom: insets.bottom + SP.xs }]}>
-        <TouchableOpacity style={styles.navItem} onPress={() => {}} activeOpacity={0.7}>
-          <Ionicons name="home" size={22} color={C.purple} />
-          <Text style={[styles.navLabel, { color: C.purple }]}>{t('Home', 'Inicio')}</Text>
+        <TouchableOpacity style={styles.navItem} onPress={() => {}} activeOpacity={0.7} accessibilityRole="button" accessibilityState={{ selected: true }}>
+          <Ionicons name="home" size={22} color={C.purpleDark} />
+          <Text style={[styles.navLabel, { color: C.purpleDark, fontWeight: '700' }]}>{t('Home', 'Inicio')}</Text>
         </TouchableOpacity>
-
-        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/tools' as any)} activeOpacity={0.7}>
-          <Ionicons name="map-outline" size={22} color={C.textLight} />
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/tools' as any)} activeOpacity={0.7} accessibilityRole="button">
+          <Ionicons name="map-outline" size={22} color={C.textMid} />
           <Text style={styles.navLabel}>{t('Pathways', 'Caminos')}</Text>
         </TouchableOpacity>
-
-        {/* SOS — raised center button */}
         <View style={styles.navSosWrap}>
           <TouchableOpacity
             style={styles.sosBtn}
             onPress={() => router.push((concerns.includes('profound') ? '/profound-autism' : '/parenting-pathways') as any)}
-            activeOpacity={0.85}
+            activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={t('SOS, help in the moment', 'SOS, ayuda en el momento')}
           >
             <Text style={styles.sosBtnText}>SOS</Text>
           </TouchableOpacity>
         </View>
-
-        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/tools' as any)} activeOpacity={0.7}>
-          <Ionicons name="construct-outline" size={22} color={C.textLight} />
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/tools' as any)} activeOpacity={0.7} accessibilityRole="button">
+          <Ionicons name="grid-outline" size={22} color={C.textMid} />
           <Text style={styles.navLabel}>{t('Tools', 'Herramientas')}</Text>
         </TouchableOpacity>
-
-        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/settings' as any)} activeOpacity={0.7}>
-          <Ionicons name="person-outline" size={22} color={C.textLight} />
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/settings' as any)} activeOpacity={0.7} accessibilityRole="button">
+          <Ionicons name="person-outline" size={22} color={C.textMid} />
           <Text style={styles.navLabel}>{t('Profile', 'Perfil')}</Text>
         </TouchableOpacity>
       </View>
@@ -921,11 +870,11 @@ export default function DashboardScreen() {
                   activeOpacity={0.8}
                 >
                   <View style={[styles.pinToolIcon, { backgroundColor: tool.bg }]}>
-                    <Text style={{ fontSize: 22 }}>{tool.icon}</Text>
+                    <Ionicons name={tool.ion} size={22} color={tool.textColor} />
                   </View>
                   <Text style={[styles.pinToolName, isPinned && { color: C.purple }]}>{tool.name}</Text>
                   <View style={[styles.pinToolCheck, isPinned && styles.pinToolCheckSelected]}>
-                    {isPinned && <Text style={styles.pinToolCheckText}>✓</Text>}
+                    {isPinned && <Ionicons name="checkmark" size={15} color={C.white} />}
                   </View>
                 </TouchableOpacity>
               );
@@ -945,377 +894,137 @@ export default function DashboardScreen() {
   );
 }
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
+// ─── Styles ──────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.bg },
-
-  // Header
-  header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    paddingHorizontal: SP.lg,
-    paddingBottom: SP.md,
-    backgroundColor: C.white,
-  },
-  headerLeft: { flex: 1 },
-  greetingSmall: { fontSize: 12, color: C.textMid, fontWeight: '500', marginBottom: 2 },
-  greetingName:  { fontSize: 24, fontWeight: '700', color: C.text, marginBottom: 2 },
-  greetingSub:   { fontSize: 14, color: C.purple, fontWeight: '500' },
-  avatarCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: C.lavender,
-    borderWidth: 2,
-    borderColor: C.lavenderAccent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: SP.md,
-    marginTop: SP.xs,
-  },
-  avatarText: { fontSize: 18, fontWeight: '700', color: C.purpleDark },
-  avatarEmoji: { fontSize: 26 },
-  avatarImage: { width: 48, height: 48, borderRadius: 24 },
-
-  // Rainbow bar
-  rainbowBar: { height: 3, width: '100%' },
-
-  // Scroll
   scroll: { flex: 1 },
-  scrollContent: { paddingTop: SP.lg },
+  scrollContent: { paddingHorizontal: SP.xl, paddingBottom: SP.xxl, gap: SP.xl },
+
+  // Greeting
+  header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: SP.md },
+  headerLeft: { flex: 1 },
+  greetingSmall: { fontSize: 14, fontWeight: '600', color: C.textMid },
+  greetingName: { marginTop: 2, fontSize: 28, lineHeight: 34, fontWeight: '800', color: C.text, letterSpacing: -0.5 },
+  greetingSub: { marginTop: 6, fontSize: 14, color: C.textMid },
+  avatar: {
+    width: 52, height: 52, borderRadius: 18, backgroundColor: C.lavender, borderWidth: 2, borderColor: C.white,
+    alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+  },
+  avatarImage: { width: 52, height: 52 },
+  avatarEmoji: { fontSize: 26 },
+  avatarText: { fontSize: 17, fontWeight: '800', color: C.purpleDark },
+
+  rainbow: { flexDirection: 'row', gap: 4, marginTop: -SP.sm },
+  rainbowSeg: { flex: 1, height: 5, borderRadius: 3 },
 
   // Search
-  searchWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: C.white,
-    borderRadius: R.pill,
-    borderWidth: 1,
-    borderColor: C.border,
-    marginHorizontal: SP.lg,
-    marginBottom: SP.md,
-    paddingHorizontal: SP.md,
-    paddingVertical: Platform.OS === 'ios' ? SP.md : SP.sm,
-    shadowColor: C.purple,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 1,
+  search: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 50, paddingHorizontal: 14,
+    borderRadius: 14, backgroundColor: C.white, borderWidth: 1, borderColor: C.border,
   },
-  searchIcon: { marginRight: SP.sm },
-  searchInput: { flex: 1, fontSize: 14, color: C.text },
+  searchInput: { flex: 1, fontSize: 15, color: C.text, paddingVertical: SP.sm },
 
-  // Priority chips
-  chipsScroll: { marginBottom: SP.lg },
-  chipsContent: { paddingHorizontal: SP.lg, gap: SP.sm },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: R.pill,
-    borderWidth: 1,
-    paddingHorizontal: SP.md,
-    paddingVertical: SP.sm - 1,
-    gap: SP.xs,
+  // Hero
+  hero: { padding: SP.lg, borderRadius: 20, backgroundColor: C.purpleDark, gap: SP.md },
+  heroEyebrow: { fontSize: 12, fontWeight: '700', letterSpacing: 0.4, textTransform: 'uppercase', color: C.lavender },
+  heroTitle: { fontSize: 20, lineHeight: 26, fontWeight: '800', color: C.white },
+  heroSub: { marginTop: 4, fontSize: 14, lineHeight: 20, color: C.lavender },
+  heroSteps: { flexDirection: 'row', gap: 5 },
+  heroStep: { flex: 1, height: 6, borderRadius: 3 },
+  heroBtn: { minHeight: 48, borderRadius: 14, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center' },
+  heroBtnText: { fontSize: 15, fontWeight: '700', color: C.purpleDark },
+  heroStarts: { gap: SP.sm },
+  heroStart: {
+    minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: SP.md, paddingHorizontal: 14,
+    borderRadius: 14, backgroundColor: C.white,
   },
-  chipIcon: { fontSize: 13 },
-  chipLabel: { fontSize: 13, fontWeight: '600' },
+  heroStartText: { flex: 1, fontSize: 15, fontWeight: '700', color: C.purpleDark },
 
-  // Section
-  section: { marginBottom: SP.lg, paddingHorizontal: SP.lg },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: SP.md },
-  sectionLabel: { fontSize: 11, fontWeight: '700', color: C.textLight, letterSpacing: 0.8 },
-  seeAll: { fontSize: 12, color: C.purple, fontWeight: '600' },
+  // SOS+ card (profound autism mode)
+  sosCard: { padding: SP.lg, borderRadius: 20, backgroundColor: C.peach, gap: SP.md },
+  sosCardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: SP.md },
+  sosCardIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center' },
+  sosCardTitle: { fontSize: 19, lineHeight: 24, fontWeight: '800', color: '#5E1F1F' },
+  sosCardSub: { marginTop: 4, fontSize: 14, lineHeight: 20, color: '#5E1F1F' },
+  sosCardBtn: { minHeight: 50, borderRadius: 14, backgroundColor: SOS_INK, alignItems: 'center', justifyContent: 'center' },
+  sosCardBtnText: { fontSize: 15, fontWeight: '700', color: C.white },
 
-  // Reminder card
-  upcomingEmptyCard: {
-    backgroundColor: C.white,
-    borderRadius: R.md,
-    borderWidth: 1,
-    borderColor: C.border,
-    padding: SP.lg,
-    alignItems: 'center',
-    marginBottom: SP.sm,
-  },
-  upcomingEmptyIcon: { fontSize: 28, marginBottom: SP.xs },
-  upcomingEmptyTitle: { fontSize: 15, fontWeight: '700', color: C.textDark, marginBottom: 4 },
-  upcomingEmptySub: { fontSize: 13, color: C.textMid, textAlign: 'center', marginBottom: SP.md },
-  upcomingAddBtn: {
-    backgroundColor: C.lavender,
-    borderRadius: R.sm,
-    borderWidth: 1,
-    borderColor: C.lavenderAccent,
-    paddingHorizontal: SP.md,
-    paddingVertical: SP.xs,
-  },
-  upcomingAddBtnText: { fontSize: 13, fontWeight: '700', color: C.purpleDark },
-  calendarBtn: {
-    backgroundColor: C.lavender,
-    borderRadius: R.sm,
-    paddingHorizontal: SP.sm,
-    paddingVertical: 4,
-    borderWidth: 1,
-    borderColor: C.lavenderAccent,
-    marginLeft: SP.sm,
-  },
-  calendarBtnText: { fontSize: 11, fontWeight: '700', color: C.purpleDark },
+  // Sections
+  section: { gap: 10 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sectionTitle: { fontSize: 17, fontWeight: '800', color: C.text },
+  sectionLink: { minHeight: 44, justifyContent: 'center', paddingLeft: SP.md },
+  sectionLinkText: { fontSize: 14, fontWeight: '700', color: C.purpleDark },
 
-  reminderCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: C.white,
-    borderRadius: R.md,
-    borderWidth: 1,
-    borderColor: C.border,
-    overflow: 'hidden',
-    marginBottom: SP.sm,
-    shadowColor: C.purple,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 1,
+  // Coming up
+  eventRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, backgroundColor: C.white, borderWidth: 1, borderColor: C.border },
+  eventMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SP.md, paddingVertical: SP.md, paddingLeft: 14 },
+  dateTile: { width: 46, paddingVertical: 6, borderRadius: 12, alignItems: 'center' },
+  dateMonth: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase' },
+  dateDay: { fontSize: 18, lineHeight: 21, fontWeight: '800' },
+  eventBody: { flex: 1 },
+  eventTitle: { fontSize: 15, fontWeight: '700', color: C.text },
+  eventWhen: { marginTop: 2, fontSize: 13, color: C.textMid },
+  eventCal: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  emptyCard: { padding: SP.lg, borderRadius: 16, backgroundColor: C.white, borderWidth: 1, borderColor: C.border, gap: SP.md },
+  emptyText: { fontSize: 14, lineHeight: 20, color: C.textMid },
+  outlineBtn: {
+    minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    borderRadius: 14, borderWidth: 1.5, borderColor: C.purpleDark, backgroundColor: C.white,
   },
-  reminderAccent: { width: 4, alignSelf: 'stretch' },
-  reminderIconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginHorizontal: SP.md,
-  },
-  reminderIcon: { fontSize: 20 },
-  reminderBody: { flex: 1, paddingVertical: SP.md, paddingRight: SP.md },
-  reminderTitle: { fontSize: 15, fontWeight: '700', color: C.text, marginBottom: 2 },
-  reminderDate: { fontSize: 13, color: C.textMid },
+  outlineBtnText: { fontSize: 14, fontWeight: '700', color: C.purpleDark },
 
-  // Pathway card (transition-screen block style)
-  pathwayCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: C.white,
-    borderRadius: R.md,
-    borderWidth: 1,
-    borderColor: C.border,
-    overflow: 'hidden',
-    marginBottom: SP.sm,
-    shadowColor: C.purple,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 1,
+  // Daily observation
+  logBtn: {
+    minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: SP.lg, paddingVertical: SP.sm,
+    borderRadius: 16, borderWidth: 1.5, borderColor: C.purpleDark, backgroundColor: '#F4F0FF',
   },
-  pathwayAccent: { width: 5, alignSelf: 'stretch' },
-  pathwayIconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginHorizontal: SP.md,
-  },
-  pathwayIcon: { fontSize: 20 },
-  pathwayBody: { flex: 1, paddingVertical: SP.md },
-  pathwayName: { fontSize: 15, fontWeight: '700', color: C.text, marginBottom: 2 },
-  pathwaySub:  { fontSize: 12, color: C.textMid, marginBottom: SP.sm },
-  progressTrack: {
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: C.border,
-    overflow: 'hidden',
-    marginRight: SP.md,
-  },
-  progressFill: { height: 5, borderRadius: 3 },
-  quickAddBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: C.purple,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: SP.md,
-  },
-  quickAddText: { fontSize: 20, color: C.white, lineHeight: 24, marginTop: -1 },
-  resumeLink: { fontSize: 13, fontWeight: '600', marginRight: SP.md },
+  logBtnText: { fontSize: 15, fontWeight: '700', color: C.purpleDark },
+  logBtnSub: { marginTop: 1, fontSize: 12, color: C.purpleDark },
 
-  // Start pathway prompt
-  startPathwayPrompt: {
-    backgroundColor: C.lavender,
-    borderRadius: R.md,
-    padding: SP.md,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: C.lavenderAccent,
-  },
-  startPathwayText: { fontSize: 14, color: C.purpleDark, fontWeight: '600' },
+  // Pathways list
+  listCard: { borderRadius: 20, backgroundColor: C.white, borderWidth: 1, borderColor: C.border, overflow: 'hidden' },
+  pathwayRow: { flexDirection: 'row', alignItems: 'center', gap: SP.md, padding: 14 },
+  pathwayRowRule: { borderTopWidth: 1, borderTopColor: C.border },
+  iconTile: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  pathwayBody: { flex: 1 },
+  pathwayTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: SP.sm },
+  pathwayName: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: C.text },
+  pathwayStep: { flexShrink: 0, maxWidth: '55%', fontSize: 12, fontWeight: '600', color: C.textMid },
+  track: { marginTop: SP.sm, height: 6, borderRadius: 3, backgroundColor: '#ECEAF4', overflow: 'hidden' },
+  trackFill: { height: 6, borderRadius: 3 },
 
-  // First-time welcome card
-  firstTimeCard: {
-    borderRadius: R.lg,
-    overflow: 'hidden',
-    marginTop: SP.sm,
-    borderWidth: 1,
-    borderColor: 'rgba(124,111,212,0.2)',
-    shadowColor: C.purple,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 3,
+  // Quick tools
+  toolRow: { flexDirection: 'row', gap: 10 },
+  toolTile: {
+    flex: 1, minHeight: 96, paddingVertical: SP.md, paddingHorizontal: SP.sm, borderRadius: 18,
+    backgroundColor: C.white, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center', gap: SP.sm,
   },
-  firstTimeCardInner: {
-    padding: SP.xl,
-  },
-  firstTimeTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: C.purpleDark,
-    marginBottom: SP.sm,
-    lineHeight: 22,
-  },
-  firstTimeSub: {
-    fontSize: 13,
-    color: C.textMid,
-    lineHeight: 19,
-    marginBottom: SP.xl,
-  },
-  firstTimeActions: {
-    flexDirection: 'row',
-    gap: SP.md,
-    marginBottom: SP.lg,
-  },
-  firstTimeAction: {
-    flex: 1,
-    alignItems: 'center',
-    gap: SP.sm,
-  },
-  firstTimeActionIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: R.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  firstTimeActionEmoji: { fontSize: 26 },
-  firstTimeActionLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: C.text,
-    textAlign: 'center',
-    lineHeight: 16,
-  },
-  firstTimeNote: {
-    fontSize: 11,
-    color: C.textLight,
-    textAlign: 'center',
-    fontStyle: 'italic',
-  },
+  toolIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  toolLabel: { fontSize: 13, lineHeight: 16, fontWeight: '700', color: C.text, textAlign: 'center' },
 
-  // Pinned tools
-  pinnedRow: { flexDirection: 'row', gap: SP.sm },
-  pinnedTile: {
-    flex: 1,
-    borderRadius: R.sm,
-    borderWidth: 1,
-    padding: SP.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 80,
-    shadowColor: C.purple,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 3,
-    elevation: 1,
+  // Family Navigation
+  navCard: {
+    flexDirection: 'row', alignItems: 'center', gap: SP.md, padding: SP.lg,
+    borderRadius: 18, backgroundColor: C.white, borderWidth: 1, borderColor: C.border,
   },
-  pinnedIcon:  { fontSize: 26, marginBottom: SP.xs },
-  pinnedLabel: { fontSize: 11, fontWeight: '700', textAlign: 'center' },
+  navCardTitle: { fontSize: 15, fontWeight: '700', color: C.text },
+  navCardSub: { marginTop: 3, fontSize: 13, lineHeight: 19, color: C.textMid },
 
-  // Upgrade banner
-  premiumToolsRow: { flexDirection: 'row', gap: SP.sm },
-  premiumToolTile: {
-    flex: 1,
-    backgroundColor: C.lavender,
-    borderRadius: R.md,
-    borderWidth: 1,
-    borderColor: C.lavenderAccent,
-    paddingVertical: SP.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 72,
-  },
-  premiumToolIcon: { fontSize: 22, marginBottom: 4 },
-  premiumToolLabel: { fontSize: 10, fontWeight: '700', color: C.purpleDark, textAlign: 'center' },
-
-  upgradeBannerWrap: { marginHorizontal: SP.lg, marginBottom: SP.md, borderRadius: R.md, overflow: 'hidden' },
-  upgradeBannerInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: SP.lg,
-  },
-  upgradeLeft: { flex: 1 },
-  upgradeTitle: { fontSize: 15, fontWeight: '700', color: C.white, marginBottom: 4 },
-  upgradeSub:   { fontSize: 13, color: 'rgba(255,255,255,0.8)', lineHeight: 18 },
-  upgradeArrow: { fontSize: 20, color: C.white, marginLeft: SP.md },
-
-  // Support callout
-  supportCallout: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: SP.lg,
-    marginBottom: SP.md,
-    backgroundColor: C.lavender,
-    borderRadius: R.md,
-    borderWidth: 1,
-    borderColor: C.lavenderAccent,
-    padding: SP.lg,
-  },
-  supportLeft: { flex: 1 },
-  supportTitle: { fontSize: 15, fontWeight: '700', color: C.purpleDark, marginBottom: 4 },
-  supportSub:   { fontSize: 13, color: C.textMid, lineHeight: 18 },
-  supportArrow: { fontSize: 20, color: C.purple, marginLeft: SP.md },
-
-  // Bottom nav
+  // Bottom bar
   bottomNav: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    backgroundColor: C.white,
-    borderTopWidth: 1,
-    borderTopColor: C.border,
-    paddingTop: SP.sm,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 8,
+    flexDirection: 'row', alignItems: 'center', paddingTop: SP.sm, paddingHorizontal: SP.sm,
+    backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.border,
   },
-  navItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    paddingBottom: SP.xs,
-  },
-  navLabel: { fontSize: 10, color: C.textLight, marginTop: 2, fontWeight: '500' },
-  navSosWrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    marginBottom: -SP.sm,
-  },
+  navItem: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  navLabel: { fontSize: 11, fontWeight: '600', color: C.textMid },
+  navSosWrap: { flex: 1, alignItems: 'center' },
   sosBtn: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: C.sos,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: C.sosDark,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
-    elevation: 8,
-    borderWidth: 3,
-    borderColor: C.white,
+    width: 60, height: 60, borderRadius: 30, marginTop: -30, backgroundColor: C.sosDark,
+    borderWidth: 4, borderColor: C.white, alignItems: 'center', justifyContent: 'center',
+    shadowColor: C.sosDark, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 6,
   },
-  sosBtnText: { fontSize: 13, fontWeight: '800', color: C.white, letterSpacing: 0.5 },
+  sosBtnText: { fontSize: 14, fontWeight: '800', color: C.white, letterSpacing: 0.5 },
 
   // Manage Pinned Tools modal
   pinModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
