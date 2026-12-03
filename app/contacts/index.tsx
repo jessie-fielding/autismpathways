@@ -24,6 +24,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from '@react-navigation/native';
 import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
+import ScreenHeader from '../../components/ScreenHeader';
+import { Ionicons } from '@expo/vector-icons';
 import { useIsPremium } from '../../hooks/useIsPremium';
 import {trackPaywallViewed, trackContactsOpened, logScreenView, useScreenTime} from '../../lib/analytics';
 
@@ -32,11 +34,11 @@ const STORE_KEY   = 'ap_contacts';
 const FREE_LIMIT  = 2;
 
 const CATEGORIES = [
-  { key: 'medical',   label: '🩺 Medical',   color: '#4BBFAD', gradient: ['#4BBFAD', '#2a9d8f'] },
-  { key: 'insurance', label: '📋 Insurance', color: '#7C5CBF', gradient: ['#7C5CBF', '#9B7FD4'] },
-  { key: 'school',    label: '🏫 School',    color: '#F5A623', gradient: ['#F5A623', '#e8940f'] },
-  { key: 'legal',     label: '⚖️ Legal',     color: '#E74C3C', gradient: ['#E74C3C', '#c0392b'] },
-  { key: 'other',     label: '📌 Other',     color: '#9090A8', gradient: ['#9090A8', '#6B6B80'] },
+  { key: 'medical', label: 'Medical', color: '#0A7A5A', gradient: ['#4BBFAD', '#2a9d8f'] },
+  { key: 'insurance', label: 'Insurance', color: '#5C3EA8', gradient: ['#7C5CBF', '#9B7FD4'] },
+  { key: 'school', label: 'School', color: '#7A6020', gradient: ['#F5A623', '#e8940f'] },
+  { key: 'legal', label: 'Legal', color: '#9A2E2E', gradient: ['#E74C3C', '#c0392b'] },
+  { key: 'other', label: 'Other', color: '#5A5A72', gradient: ['#9090A8', '#6B6B80'] },
 ];
 
 // ── Pre-loaded resources (AP team maintained) ─────────────────────────────────
@@ -73,7 +75,7 @@ function getInitials(name: string): string {
 }
 
 function getCategoryColor(cat: string): string {
-  return CATEGORIES.find(c => c.key === cat)?.color ?? '#9090A8';
+  return CATEGORIES.find(c => c.key === cat)?.color ?? '#5A5A72';
 }
 
 function getCategoryLabel(cat: string): string {
@@ -271,16 +273,18 @@ export default function ContactsScreen() {
               <TouchableOpacity
                 style={styles.actionBtn}
                 onPress={() => Linking.openURL(`tel:${c.phone}`)}
+                accessibilityRole="button" accessibilityLabel={`Call ${c.name}`}
               >
-                <Text style={styles.actionBtnText}>📞</Text>
+                <Ionicons name="call-outline" size={20} color={COLORS.purpleDark} />
               </TouchableOpacity>
             ) : null}
             {c.email ? (
               <TouchableOpacity
                 style={styles.actionBtn}
                 onPress={() => Linking.openURL(`mailto:${c.email}`)}
+                accessibilityRole="button" accessibilityLabel={`Email ${c.name}`}
               >
-                <Text style={styles.actionBtnText}>✉️</Text>
+                <Ionicons name="mail-outline" size={20} color={COLORS.purpleDark} />
               </TouchableOpacity>
             ) : null}
           </View>
@@ -291,12 +295,12 @@ export default function ContactsScreen() {
           <View style={styles.cardDetail}>
             {c.phone ? (
               <TouchableOpacity onPress={() => Linking.openURL(`tel:${c.phone}`)}>
-                <Text style={styles.detailLink}>📞 {c.phone}</Text>
+                <Text style={styles.detailLink}>{c.phone}</Text>
               </TouchableOpacity>
             ) : null}
             {c.email ? (
               <TouchableOpacity onPress={() => Linking.openURL(`mailto:${c.email}`)}>
-                <Text style={styles.detailLink}>✉️ {c.email}</Text>
+                <Text style={styles.detailLink}>{c.email}</Text>
               </TouchableOpacity>
             ) : null}
             {c.notes ? <Text style={styles.detailNotes}>{c.notes}</Text> : null}
@@ -308,7 +312,7 @@ export default function ContactsScreen() {
                 disabled={alreadySaved}
               >
                 <Text style={styles.detailActionBtnText}>
-                  {alreadySaved ? '✓ Saved to my contacts' : '⭐ Save to my contacts'}
+                  {alreadySaved ? 'Saved to my contacts' : 'Save to my contacts'}
                 </Text>
               </TouchableOpacity>
             ) : (
@@ -317,13 +321,13 @@ export default function ContactsScreen() {
                   style={styles.detailActionBtn}
                   onPress={() => openModal(c as Contact)}
                 >
-                  <Text style={styles.detailActionBtnText}>✏️ Edit</Text>
+                  <Text style={styles.detailActionBtnText}>Edit</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.detailActionBtn, styles.detailActionBtnDanger]}
                   onPress={() => handleDelete(c.id)}
                 >
-                  <Text style={[styles.detailActionBtnText, { color: COLORS.errorText }]}>🗑️ Remove</Text>
+                  <Text style={[styles.detailActionBtnText, { color: COLORS.errorText }]}>Remove</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -335,20 +339,11 @@ export default function ContactsScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + SPACING.sm }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
-          <Text style={styles.backText}>← Back</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>My Contacts</Text>
-        <View style={styles.headerBadge}>
-          <Text style={styles.headerBadgeText}>{isPremium ? '✓ Unlimited' : `${contacts.length}/${FREE_LIMIT} Free`}</Text>
-        </View>
-      </View>
+      <ScreenHeader title="My Contacts" border={false} right={<Text style={styles.headerCount}>{contacts.length} saved</Text>} />
 
-      {/* Rainbow bar */}
+      {/* Rainbow bar, in the pastel brand colours */}
       <LinearGradient
-        colors={['#FF6B6B', '#FFA500', '#FFD93D', '#6BCB77', '#4D96FF', '#9D84B7']}
+        colors={[COLORS.peachAccent, COLORS.yellowAccent, COLORS.mintAccent, COLORS.blueAccent, COLORS.lavenderAccent]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 0 }}
         style={styles.rainbow}
@@ -356,18 +351,18 @@ export default function ContactsScreen() {
 
       {/* Search */}
       <View style={styles.searchWrap}>
-        <Text style={styles.searchIcon}>🔍</Text>
+        <Ionicons name="search-outline" size={18} color={COLORS.textMid} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search contacts..."
-          placeholderTextColor={COLORS.textLight}
+          placeholderTextColor={COLORS.textMid}
           value={search}
           onChangeText={setSearch}
           autoCorrect={false}
         />
         {search ? (
-          <TouchableOpacity onPress={() => setSearch('')}>
-            <Text style={styles.searchClear}>✕</Text>
+          <TouchableOpacity onPress={() => setSearch('')} accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+            <Ionicons name="close-circle" size={18} color={COLORS.textMid} />
           </TouchableOpacity>
         ) : null}
       </View>
@@ -403,8 +398,8 @@ export default function ContactsScreen() {
           >
             <Text style={styles.addBtnText}>
               {!isPremium && contacts.length >= FREE_LIMIT
-                ? '🔒 Upgrade to Add More Contacts'
-                : '＋ Add Contact'}
+                ? 'Upgrade to add more contacts'
+                : 'Add contact'}
             </Text>
           </TouchableOpacity>
 
@@ -427,7 +422,6 @@ export default function ContactsScreen() {
 
           {filtered.length === 0 ? (
             <View style={styles.emptyState}>
-              <Text style={styles.emptyIcon}>📒</Text>
               <Text style={styles.emptyTitle}>
                 {contacts.length === 0 ? 'No contacts yet' : 'No results'}
               </Text>
@@ -472,8 +466,8 @@ export default function ContactsScreen() {
           <View style={styles.modal}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{editId ? 'Edit Contact' : 'Add Contact'}</Text>
-              <TouchableOpacity onPress={closeModal} style={styles.modalClose}>
-                <Text style={styles.modalCloseText}>✕</Text>
+              <TouchableOpacity onPress={closeModal} style={styles.modalClose} accessibilityRole="button" accessibilityLabel="Close">
+                <Ionicons name="close" size={20} color={COLORS.textMid} />
               </TouchableOpacity>
             </View>
 
@@ -604,7 +598,7 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.border,
   },
   backBtn: { padding: SPACING.xs },
-  backText: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.purple },
+  backText: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.purpleDark },
   headerTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
   headerBadge: {
     backgroundColor: '#FFF6D8',
@@ -615,6 +609,7 @@ const styles = StyleSheet.create({
   headerBadgeText: { fontSize: 11, fontWeight: '700', color: '#7A6020' },
 
   rainbow: { height: 4 },
+  headerCount: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.textMid },
 
   // Search
   searchWrap: {
@@ -623,60 +618,62 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.xl,
+    minHeight: 52,
     gap: SPACING.sm,
   },
   searchIcon: { fontSize: 16 },
   searchInput: {
     flex: 1,
-    fontSize: FONT_SIZES.sm,
+    fontSize: FONT_SIZES.md,
     color: COLORS.text,
-    paddingVertical: SPACING.xs,
+    paddingVertical: SPACING.sm,
   },
-  searchClear: { fontSize: 14, color: COLORS.textLight, padding: SPACING.xs },
+  searchClear: { fontSize: 14, color: COLORS.textMid, padding: SPACING.xs },
 
   // Chips
   chipsScroll: {
     backgroundColor: COLORS.white,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
-    maxHeight: 48,
+    flexGrow: 0,
   },
   chipsRow: {
     flexDirection: 'row',
     gap: SPACING.sm,
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
     alignItems: 'center',
   },
   chip: {
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 5,
-    borderRadius: RADIUS.pill,
+    flexShrink: 0,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.lg,
+    borderRadius: 22,
     borderWidth: 1.5,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.bg,
+    backgroundColor: COLORS.white,
   },
-  chipActive: { backgroundColor: COLORS.text, borderColor: COLORS.text },
-  chipText: { fontSize: 12, fontWeight: '600', color: COLORS.textMid },
+  chipActive: { backgroundColor: COLORS.purpleDark, borderColor: COLORS.purpleDark },
+  chipText: { fontSize: FONT_SIZES.base, fontWeight: '600', color: COLORS.text },
   chipTextActive: { color: COLORS.white },
 
   // Content
-  content: { paddingHorizontal: SPACING.lg, paddingTop: SPACING.xl },
+  content: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.xl },
 
   // Add button
   addBtn: {
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: COLORS.purple,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.lavender,
-    paddingVertical: SPACING.lg,
+    borderWidth: 1.5,
+    borderColor: COLORS.purpleDark,
+    borderRadius: 16,
+    backgroundColor: '#F4F0FF',
+    minHeight: 52,
+    justifyContent: 'center',
     alignItems: 'center',
     marginBottom: SPACING.lg,
   },
-  addBtnText: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.purple },
+  addBtnText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.purpleDark },
 
   // Limit banner
   limitBanner: {
@@ -692,11 +689,9 @@ const styles = StyleSheet.create({
 
   // Section label
   sectionLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: COLORS.textLight,
+    fontSize: 17,
+    fontWeight: '800',
+    color: COLORS.text,
     marginBottom: SPACING.md,
   },
 
@@ -715,17 +710,16 @@ const styles = StyleSheet.create({
     padding: SPACING.md,
     marginBottom: SPACING.md,
   },
-  preloadedBannerText: { fontSize: FONT_SIZES.xs, color: COLORS.infoText, lineHeight: 18 },
+  preloadedBannerText: { fontSize: FONT_SIZES.sm, color: COLORS.infoText, lineHeight: 18 },
 
   // Contact card
   card: {
     backgroundColor: COLORS.white,
-    borderRadius: RADIUS.md,
-    borderWidth: 1.5,
+    borderRadius: 20,
+    borderWidth: 1,
     borderColor: COLORS.border,
     marginBottom: SPACING.md,
     overflow: 'hidden',
-    ...SHADOWS.sm,
   },
   cardMain: {
     flexDirection: 'row',
@@ -742,8 +736,8 @@ const styles = StyleSheet.create({
   },
   avatarText: { fontSize: 13, fontWeight: '800', color: COLORS.white, letterSpacing: 0.5 },
   cardInfo: { flex: 1, minWidth: 0 },
-  cardName: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.text },
-  cardOrg: { fontSize: 11, color: COLORS.textMid, marginBottom: 4 },
+  cardName: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text },
+  cardOrg: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, marginBottom: 4 },
   cardCatRow: { flexDirection: 'row' },
   cardCatBadgeWrap: {
     paddingHorizontal: 8, paddingVertical: 3,
@@ -752,13 +746,13 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   cardCatBadge: {
-    fontSize: 10, fontWeight: '700',
-    lineHeight: 14,
+    fontSize: FONT_SIZES.xs, fontWeight: '700',
+    lineHeight: 16,
   },
   cardActions: { flexDirection: 'row', gap: SPACING.xs },
   actionBtn: {
-    width: 34, height: 34,
-    borderRadius: 10,
+    width: 44, height: 44,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: COLORS.border,
     backgroundColor: COLORS.bg,
@@ -775,14 +769,15 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bg,
     gap: SPACING.sm,
   },
-  detailLink: { fontSize: FONT_SIZES.sm, color: COLORS.purple, fontWeight: '600' },
-  detailNotes: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, lineHeight: 18 },
+  detailLink: { fontSize: FONT_SIZES.sm, color: COLORS.purpleDark, fontWeight: '600' },
+  detailNotes: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, lineHeight: 19 },
   detailBtnRow: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.xs },
   detailActionBtn: {
     flex: 1,
-    paddingVertical: SPACING.sm,
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: SPACING.md,
-    borderRadius: RADIUS.pill,
+    borderRadius: 14,
     borderWidth: 1.5,
     borderColor: COLORS.border,
     backgroundColor: COLORS.white,
@@ -790,7 +785,7 @@ const styles = StyleSheet.create({
   },
   detailActionBtnDisabled: { opacity: 0.5 },
   detailActionBtnDanger: { borderColor: COLORS.errorBorder },
-  detailActionBtnText: { fontSize: FONT_SIZES.xs, fontWeight: '600', color: COLORS.textMid },
+  detailActionBtnText: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.text },
 
   // Modal
   modalBackdrop: {
@@ -818,8 +813,8 @@ const styles = StyleSheet.create({
   },
   modalTitle: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: COLORS.text },
   modalClose: {
-    width: 30, height: 30,
-    borderRadius: 15,
+    width: 44, height: 44,
+    borderRadius: 14,
     backgroundColor: COLORS.bg,
     alignItems: 'center',
     justifyContent: 'center',
@@ -828,15 +823,16 @@ const styles = StyleSheet.create({
 
   // Form
   formGroup: { marginBottom: SPACING.lg },
-  formLabel: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.textMid, marginBottom: 6 },
+  formLabel: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.textMid, marginBottom: 6 },
   required: { color: COLORS.errorText },
   formInput: {
     borderWidth: 1.5,
     borderColor: COLORS.border,
     borderRadius: RADIUS.sm,
     paddingHorizontal: SPACING.md,
+    minHeight: 48,
     paddingVertical: Platform.OS === 'ios' ? 12 : 9,
-    fontSize: FONT_SIZES.sm,
+    fontSize: FONT_SIZES.md,
     color: COLORS.text,
     backgroundColor: COLORS.white,
   },
@@ -846,34 +842,36 @@ const styles = StyleSheet.create({
 
   categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
   categoryChip: {
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 6,
-    borderRadius: RADIUS.pill,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.lg,
+    borderRadius: 22,
     borderWidth: 1.5,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.bg,
+    backgroundColor: COLORS.white,
   },
-  categoryChipText: { fontSize: FONT_SIZES.xs, fontWeight: '600', color: COLORS.textMid },
+  categoryChipText: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.text },
 
   // Modal footer
   modalFooter: { flexDirection: 'row', gap: SPACING.md, marginTop: SPACING.lg, marginBottom: SPACING.md },
   cancelBtn: {
-    paddingVertical: SPACING.md,
+    minHeight: 52,
+    justifyContent: 'center',
     paddingHorizontal: SPACING.xl,
-    borderRadius: RADIUS.pill,
+    borderRadius: 16,
     borderWidth: 1.5,
     borderColor: COLORS.border,
   },
-  cancelBtnText: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.textMid },
+  cancelBtnText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text },
   saveBtn: {
     flex: 1,
-    paddingVertical: SPACING.md,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.purple,
+    minHeight: 52,
+    justifyContent: 'center',
+    borderRadius: 16,
+    backgroundColor: COLORS.purpleDark,
     alignItems: 'center',
-    ...SHADOWS.md,
   },
-  saveBtnText: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.white },
+  saveBtnText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.white },
 
   // Toast
   toast: {

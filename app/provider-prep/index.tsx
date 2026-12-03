@@ -9,6 +9,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, SPACING, FONT_SIZES, RADIUS, SHADOWS } from '../../lib/theme';
+import { Ionicons } from '@expo/vector-icons';
+import ScreenHeader from '../../components/ScreenHeader';
 import { PathwayDisclaimer } from '../../components/PathwayDisclaimer';
 import { trackProviderPrepOpened, logScreenView, useScreenTime } from '../../lib/analytics';
 // ─── Storage Keys ─────────────────────────────────────────────────────────────
@@ -16,6 +18,7 @@ const DRAFT_KEY   = 'ap_provider_prep_draft';
 const SAVED_KEY   = 'ap_provider_prep_saved';
 const OBS_KEY     = 'ap_observations';
 const PROFILE_KEY = 'profile';
+type IonName = React.ComponentProps<typeof Ionicons>['name'];
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface PrepDraft {
   providerName: string; apptDate: string; visitType: string; childName: string;
@@ -122,16 +125,16 @@ const QUESTION_BANK: Record<string, { label: string; color: string; questions: s
   ]},
 };
 const FOCUS_CHIPS = [
-  { key: 'diagnosis',   label: 'Diagnosis',       emoji: '🔍' },
-  { key: 'behavior',    label: 'Behavior',         emoji: '💬' },
-  { key: 'sensory',     label: 'Sensory',          emoji: '🌊' },
-  { key: 'sleep',       label: 'Sleep',            emoji: '🌙' },
-  { key: 'eating',      label: 'Eating',           emoji: '🍎' },
-  { key: 'therapy',     label: 'Therapy',          emoji: '🧩' },
-  { key: 'school',      label: 'School / IEP',     emoji: '🏫' },
-  { key: 'medication',  label: 'Medication',       emoji: '💊' },
-  { key: 'development', label: 'Development',      emoji: '📈' },
-  { key: 'family',      label: 'Family Support',   emoji: '❤️' },
+  { key: 'diagnosis',   label: 'Diagnosis',       icon: 'search-outline' as IonName },
+  { key: 'behavior',    label: 'Behavior',         icon: 'chatbubble-ellipses-outline' as IonName },
+  { key: 'sensory',     label: 'Sensory',          icon: 'water-outline' as IonName },
+  { key: 'sleep',       label: 'Sleep',            icon: 'moon-outline' as IonName },
+  { key: 'eating',      label: 'Eating',           icon: 'nutrition-outline' as IonName },
+  { key: 'therapy',     label: 'Therapy',          icon: 'extension-puzzle-outline' as IonName },
+  { key: 'school',      label: 'School / IEP',     icon: 'school-outline' as IonName },
+  { key: 'medication',  label: 'Medication',       icon: 'medkit-outline' as IonName },
+  { key: 'development', label: 'Development',      icon: 'trending-up-outline' as IonName },
+  { key: 'family',      label: 'Family Support',   icon: 'heart-outline' as IonName },
 ];
 const VISIT_TYPES = [
   'Pediatrician / Well-child visit',
@@ -158,10 +161,10 @@ const EMPTY_SUMMARY: VisitSummary = {
 
 // ─── Step definitions ─────────────────────────────────────────────────────────
 const STEPS = [
-  { key: 'setup',     label: 'Setup',        emoji: '📋' },
-  { key: 'before',    label: 'Before',       emoji: '📝' },
-  { key: 'questions', label: 'Questions',    emoji: '❓' },
-  { key: 'saved',     label: 'Saved Notes',  emoji: '💾' },
+  { key: 'setup',     label: 'Setup',        icon: 'clipboard-outline' as IonName },
+  { key: 'before',    label: 'Before',       icon: 'create-outline' as IonName },
+  { key: 'questions', label: 'Questions',    icon: 'help-circle-outline' as IonName },
+  { key: 'saved',     label: 'Saved notes',  icon: 'bookmark-outline' as IonName },
 ] as const;
 type TabKey = typeof STEPS[number]['key'];
 
@@ -337,40 +340,37 @@ export default function ProviderPrepScreen() {
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      {/* ── AP-branded Header ── */}
-      <View style={[styles.header, { paddingTop: insets.top + SPACING.sm }]}>
-        <View style={styles.headerTop}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
-            <Text style={styles.backText}>← Back</Text>
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Provider Prep</Text>
-          <TouchableOpacity onPress={() => router.push('/')} style={styles.homeBtn}>
-            <Text style={styles.homeText}>🏠</Text>
-          </TouchableOpacity>
-        </View>
-        <LinearGradient
-          colors={['#FF6B6B', '#FFD93D', '#6BCB77', '#4D96FF', '#C77DFF']}
-          start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-          style={styles.rainbow}
-        />
-      </View>
+      <ScreenHeader title="Provider Prep" border={false} />
+      <LinearGradient
+        colors={[COLORS.peachAccent, COLORS.yellowAccent, COLORS.mintAccent, COLORS.blueAccent, COLORS.lavenderAccent]}
+        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+        style={styles.rainbow}
+      />
 
       {/* ── Pathway step tabs ── */}
-      <View style={styles.stepsRow}>
-        {STEPS.map((step, i) => {
-          const isActive = step.key === activeTab;
-          const isDone = i < currentStepIndex;
-          return (
-            <TouchableOpacity
-              key={step.key}
-              style={[styles.stepBtn, isActive && styles.stepBtnActive]}
-              onPress={() => setActiveTab(step.key)}
-            >
-              <Text style={styles.stepEmoji}>{isDone ? '✓' : step.emoji}</Text>
-              <Text style={[styles.stepLabel, isActive && styles.stepLabelActive]}>{step.label}</Text>
-            </TouchableOpacity>
-          );
-        })}
+      <View style={styles.stepsBar}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.stepsScroll} contentContainerStyle={styles.stepsRow}>
+          {STEPS.map((step, i) => {
+            const isActive = step.key === activeTab;
+            const isDone = i < currentStepIndex;
+            return (
+              <TouchableOpacity
+                key={step.key}
+                style={[styles.stepBtn, isActive && styles.stepBtnActive]}
+                onPress={() => setActiveTab(step.key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isActive }}
+              >
+                <Ionicons
+                  name={isDone ? 'checkmark-circle' : step.icon}
+                  size={17}
+                  color={isActive ? COLORS.white : isDone ? COLORS.successText : COLORS.purpleDark}
+                />
+                <Text style={[styles.stepLabel, isActive && styles.stepLabelActive]} numberOfLines={1}>{step.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       <ScrollView style={styles.content} keyboardShouldPersistTaps="handled">
@@ -384,13 +384,13 @@ export default function ProviderPrepScreen() {
             </View>
             <View style={styles.card}>
               <Text style={styles.fieldLabel}>Provider Name <Text style={styles.required}>*</Text></Text>
-              <TextInput style={styles.input} value={draft.providerName} onChangeText={text => updateDraft({ providerName: text })} placeholder="e.g. Dr. Smith" placeholderTextColor={COLORS.textLight} />
+              <TextInput style={styles.input} value={draft.providerName} onChangeText={text => updateDraft({ providerName: text })} placeholder="e.g. Dr. Smith" placeholderTextColor={COLORS.textMid} />
               <Text style={styles.fieldLabel}>Appointment Date <Text style={styles.required}>*</Text></Text>
-              <TextInput style={styles.input} value={draft.apptDate} onChangeText={text => updateDraft({ apptDate: text })} placeholder="MM/DD/YYYY" placeholderTextColor={COLORS.textLight} />
+              <TextInput style={styles.input} value={draft.apptDate} onChangeText={text => updateDraft({ apptDate: text })} placeholder="MM/DD/YYYY" placeholderTextColor={COLORS.textMid} />
               <Text style={styles.fieldLabel}>Visit Type</Text>
               <TouchableOpacity style={styles.dropdownBtn} onPress={() => setVisitTypeOpen(!visitTypeOpen)}>
                 <Text style={styles.dropdownBtnText}>{draft.visitType}</Text>
-                <Text style={styles.dropdownArrow}>{visitTypeOpen ? '▲' : '▼'}</Text>
+                <Ionicons name={visitTypeOpen ? 'chevron-up' : 'chevron-down'} size={18} color={COLORS.textMid} />
               </TouchableOpacity>
               {visitTypeOpen && (
                 <View style={styles.dropdownList}>
@@ -402,10 +402,10 @@ export default function ProviderPrepScreen() {
                 </View>
               )}
               <Text style={styles.fieldLabel}>Child's Name</Text>
-              <TextInput style={styles.input} value={draft.childName} onChangeText={text => updateDraft({ childName: text })} placeholder="e.g. Alex" placeholderTextColor={COLORS.textLight} />
+              <TextInput style={styles.input} value={draft.childName} onChangeText={text => updateDraft({ childName: text })} placeholder="e.g. Alex" placeholderTextColor={COLORS.textMid} />
             </View>
             <TouchableOpacity style={styles.nextBtn} onPress={() => setActiveTab('before')}>
-              <Text style={styles.nextBtnText}>Next: Before Appointment →</Text>
+              <Text style={styles.nextBtnText}>Next: before the appointment</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -418,9 +418,9 @@ export default function ProviderPrepScreen() {
               <Text style={styles.sectionSub}>Document what's been happening so you're ready to share the full picture.</Text>
             </View>
             <TouchableOpacity style={styles.smartFillBtn} onPress={smartFill} disabled={smartFillLoading}>
-              <Text style={styles.smartFillIcon}>✨</Text>
+              <Ionicons name="sparkles-outline" size={24} color={COLORS.purpleDark} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.smartFillTitle}>{smartFillLoading ? 'Filling from observations…' : 'Auto-fill from Recent Observations'}</Text>
+                <Text style={styles.smartFillTitle}>{smartFillLoading ? 'Filling from observations…' : 'Fill in from recent observations'}</Text>
                 <Text style={styles.smartFillSub}>Pulls wins, challenges, and recent changes from your observation log</Text>
               </View>
             </TouchableOpacity>
@@ -438,11 +438,11 @@ export default function ProviderPrepScreen() {
             ].map(({ key, label, placeholder }) => (
               <View key={key} style={styles.card}>
                 <Text style={styles.fieldLabel}>{label}</Text>
-                <TextInput style={[styles.input, styles.textarea]} value={(draft as any)[key]} onChangeText={text => updateDraft({ [key]: text } as any)} multiline placeholder={placeholder} placeholderTextColor={COLORS.textLight} />
+                <TextInput style={[styles.input, styles.textarea]} value={(draft as any)[key]} onChangeText={text => updateDraft({ [key]: text } as any)} multiline placeholder={placeholder} placeholderTextColor={COLORS.textMid} />
               </View>
             ))}
             <TouchableOpacity style={styles.nextBtn} onPress={() => setActiveTab('questions')}>
-              <Text style={styles.nextBtnText}>Next: Build Your Questions →</Text>
+              <Text style={styles.nextBtnText}>Next: build your questions</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -461,7 +461,7 @@ export default function ProviderPrepScreen() {
                   const isSelected = draft.selectedFocus.includes(chip.key);
                   return (
                     <TouchableOpacity key={chip.key} style={[styles.focusChip, isSelected && styles.focusChipActive]} onPress={() => { updateDraft({ selectedFocus: isSelected ? draft.selectedFocus.filter(k => k !== chip.key) : [...draft.selectedFocus, chip.key] }); }}>
-                      <Text style={styles.focusChipEmoji}>{chip.emoji}</Text>
+                      <Ionicons name={chip.icon} size={17} color={isSelected ? COLORS.purpleDark : COLORS.textMid} />
                       <Text style={[styles.focusChipText, isSelected && styles.focusChipTextActive]}>{chip.label}</Text>
                     </TouchableOpacity>
                   );
@@ -473,13 +473,13 @@ export default function ProviderPrepScreen() {
               if (!bank) return null;
               return (
                 <View key={focusKey} style={styles.card}>
-                  <Text style={[styles.bankTitle, { color: bank.color }]}>{bank.label}</Text>
+                  <Text style={styles.bankTitle}>{bank.label}</Text>
                   {bank.questions.map((question, qIndex) => {
                     const isChecked = draft.checkedQuestions.includes(question);
                     return (
                       <TouchableOpacity key={qIndex} style={styles.questionRow} onPress={() => { updateDraft({ checkedQuestions: isChecked ? draft.checkedQuestions.filter(q => q !== question) : [...draft.checkedQuestions, question] }); }}>
                         <View style={[styles.checkbox, isChecked && styles.checkboxActive]}>
-                          {isChecked && <Text style={styles.checkmark}>✓</Text>}
+                          {isChecked && <Ionicons name="checkmark" size={16} color={COLORS.white} />}
                         </View>
                         <Text style={[styles.questionText, isChecked && styles.questionTextActive]}>{question}</Text>
                       </TouchableOpacity>
@@ -491,22 +491,22 @@ export default function ProviderPrepScreen() {
             <View style={styles.card}>
               <Text style={styles.fieldLabel}>Your Own Questions</Text>
               <View style={styles.customQRow}>
-                <TextInput style={[styles.input, { flex: 1, marginBottom: 0 }]} value={customQInput} onChangeText={setCustomQInput} placeholder="Add your own question" placeholderTextColor={COLORS.textLight} />
+                <TextInput style={[styles.input, { flex: 1, marginBottom: 0 }]} value={customQInput} onChangeText={setCustomQInput} placeholder="Add your own question" placeholderTextColor={COLORS.textMid} />
                 <TouchableOpacity style={styles.addQBtn} onPress={() => { if (customQInput.trim()) { updateDraft({ customQuestions: [...draft.customQuestions, customQInput.trim()] }); setCustomQInput(''); } }}>
                   <Text style={styles.addQBtnText}>Add</Text>
                 </TouchableOpacity>
               </View>
               {draft.customQuestions.map((q, i) => (
                 <View key={i} style={styles.customQItem}>
-                  <Text style={styles.customQText}>• {q}</Text>
-                  <TouchableOpacity onPress={() => { updateDraft({ customQuestions: draft.customQuestions.filter((_, idx) => idx !== i) }); }}>
-                    <Text style={styles.customQRemove}>✕</Text>
+                  <Text style={styles.customQText}>{q}</Text>
+                  <TouchableOpacity style={styles.customQRemove} accessibilityRole="button" accessibilityLabel="Remove question" onPress={() => { updateDraft({ customQuestions: draft.customQuestions.filter((_, idx) => idx !== i) }); }}>
+                    <Ionicons name="close" size={18} color={COLORS.textMid} />
                   </TouchableOpacity>
                 </View>
               ))}
             </View>
             <TouchableOpacity style={styles.saveBtn} onPress={saveNote}>
-              <Text style={styles.saveBtnText}>💾 Save Preparation Note</Text>
+              <Text style={styles.saveBtnText}>Save prep note</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -519,20 +519,20 @@ export default function ProviderPrepScreen() {
               <Text style={styles.sectionSub}>Your past visit preparation notes. Add a visit summary or generate a report.</Text>
             </View>
             <TouchableOpacity style={styles.reportBanner} onPress={() => router.push('/provider-report')}>
-              <Text style={styles.reportBannerIcon}>📄</Text>
+              <Ionicons name="document-text-outline" size={24} color={COLORS.successText} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.reportBannerTitle}>Generate a Provider Report</Text>
                 <Text style={styles.reportBannerSub}>Turn your saved notes into a printable PDF report to share with providers</Text>
               </View>
-              <Text style={styles.reportBannerArrow}>→</Text>
+              <Ionicons name="chevron-forward" size={20} color={COLORS.successText} />
             </TouchableOpacity>
             {savedNotes.length === 0 ? (
               <View style={styles.emptyState}>
-                <Text style={styles.emptyIcon}>📋</Text>
+                <View style={styles.emptyIcon}><Ionicons name="clipboard-outline" size={28} color={COLORS.purpleDark} /></View>
                 <Text style={styles.emptyTitle}>No saved notes yet</Text>
                 <Text style={styles.emptySub}>Complete Setup and Questions, then tap Save to create your first prep note.</Text>
                 <TouchableOpacity style={styles.emptyBtn} onPress={() => setActiveTab('setup')}>
-                  <Text style={styles.emptyBtnText}>Start Prep →</Text>
+                  <Text style={styles.emptyBtnText}>Start prep</Text>
                 </TouchableOpacity>
               </View>
             ) : (
@@ -552,7 +552,7 @@ export default function ProviderPrepScreen() {
                   ) : null}
                   <View style={styles.savedCardActions}>
                     <TouchableOpacity style={styles.savedActionBtn} onPress={() => { setSummaryDraft(note.visitSummary || EMPTY_SUMMARY); setSummaryModal(note); }}>
-                      <Text style={styles.savedActionBtnText}>+ Visit Summary</Text>
+                      <Text style={styles.savedActionBtnText}>Visit summary</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.savedActionBtn} onPress={() => shareNote(note)}>
                       <Text style={styles.savedActionBtnText}>Share</Text>
@@ -587,11 +587,11 @@ export default function ProviderPrepScreen() {
               ].map(({ key, label, placeholder }) => (
                 <View key={key} style={{ marginBottom: SPACING.md }}>
                   <Text style={styles.fieldLabel}>{label}</Text>
-                  <TextInput style={[styles.input, styles.textarea]} value={(summaryDraft as any)[key]} onChangeText={text => setSummaryDraft(prev => ({ ...prev, [key]: text }))} multiline placeholder={placeholder} placeholderTextColor={COLORS.textLight} />
+                  <TextInput style={[styles.input, styles.textarea]} value={(summaryDraft as any)[key]} onChangeText={text => setSummaryDraft(prev => ({ ...prev, [key]: text }))} multiline placeholder={placeholder} placeholderTextColor={COLORS.textMid} />
                 </View>
               ))}
               <Text style={styles.fieldLabel}>Follow-up Date</Text>
-              <TextInput style={styles.input} value={summaryDraft.followUpDate} onChangeText={text => setSummaryDraft(prev => ({ ...prev, followUpDate: text }))} placeholder="MM/DD/YYYY" placeholderTextColor={COLORS.textLight} />
+              <TextInput style={styles.input} value={summaryDraft.followUpDate} onChangeText={text => setSummaryDraft(prev => ({ ...prev, followUpDate: text }))} placeholder="MM/DD/YYYY" placeholderTextColor={COLORS.textMid} />
       
         <PathwayDisclaimer type="medical" />
       </ScrollView>
@@ -611,91 +611,79 @@ export default function ProviderPrepScreen() {
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  header: { backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-  headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm },
-  backBtn: { paddingVertical: SPACING.xs },
-  backText: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.purple },
-  headerTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
-  homeBtn: { paddingVertical: SPACING.xs },
-  homeText: { fontSize: 20 },
   rainbow: { height: 4 },
-  stepsRow: { flexDirection: 'row', backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-  stepBtn: { flex: 1, alignItems: 'center', paddingVertical: SPACING.sm, borderBottomWidth: 3, borderBottomColor: 'transparent' },
-  stepBtnActive: { borderBottomColor: COLORS.purple },
-  stepEmoji: { fontSize: 16, marginBottom: 2 },
-  stepLabel: { fontSize: 10, fontWeight: '600', color: COLORS.textLight },
-  stepLabelActive: { color: COLORS.purple, fontWeight: '700' },
-  content: { flex: 1, paddingHorizontal: SPACING.lg, paddingTop: SPACING.xl },
+  stepsBar: { backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  stepsScroll: { flexGrow: 0 },
+  stepsRow: { paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, gap: SPACING.sm, alignItems: 'center' },
+  stepBtn: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: SPACING.lg, borderRadius: 22, borderWidth: 1.5, borderColor: COLORS.border, backgroundColor: COLORS.white },
+  stepBtnActive: { backgroundColor: COLORS.purpleDark, borderColor: COLORS.purpleDark },
+  stepLabel: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
+  stepLabelActive: { color: COLORS.white },
+  content: { flex: 1, paddingHorizontal: SPACING.xl, paddingTop: SPACING.xl },
   sectionIntro: { marginBottom: SPACING.lg },
   sectionTitle: { fontSize: FONT_SIZES.xl, fontWeight: '800', color: COLORS.text, marginBottom: SPACING.xs },
-  sectionSub: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, lineHeight: 20 },
-  card: { backgroundColor: COLORS.white, borderRadius: RADIUS.md, borderWidth: 1.5, borderColor: COLORS.border, padding: SPACING.lg, marginBottom: SPACING.md, ...SHADOWS.sm },
+  sectionSub: { fontSize: FONT_SIZES.base, color: COLORS.textMid, lineHeight: 20 },
+  card: { backgroundColor: COLORS.white, borderRadius: 20, borderWidth: 1, borderColor: COLORS.border, padding: SPACING.lg, marginBottom: SPACING.md },
   fieldLabel: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.text, marginBottom: SPACING.sm, marginTop: SPACING.sm },
   required: { color: COLORS.errorText },
-  input: { backgroundColor: COLORS.bg, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADIUS.sm, paddingHorizontal: SPACING.md, paddingVertical: SPACING.md, fontSize: FONT_SIZES.base, color: COLORS.text, marginBottom: SPACING.md },
-  textarea: { minHeight: 80, textAlignVertical: 'top' },
-  dropdownBtn: { backgroundColor: COLORS.bg, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADIUS.sm, paddingHorizontal: SPACING.md, paddingVertical: SPACING.md, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.md },
-  dropdownBtnText: { fontSize: FONT_SIZES.base, color: COLORS.text },
-  dropdownArrow: { fontSize: FONT_SIZES.xs, color: COLORS.textLight },
-  dropdownList: { backgroundColor: COLORS.white, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADIUS.sm, marginBottom: SPACING.md, overflow: 'hidden' },
-  dropdownItem: { paddingHorizontal: SPACING.md, paddingVertical: SPACING.md, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  input: { minHeight: 48, backgroundColor: COLORS.white, borderWidth: 1.5, borderColor: COLORS.border, borderRadius: 14, paddingHorizontal: SPACING.md, paddingVertical: SPACING.md, fontSize: FONT_SIZES.md, color: COLORS.text, marginBottom: SPACING.md },
+  textarea: { minHeight: 96, textAlignVertical: 'top' },
+  dropdownBtn: { minHeight: 48, backgroundColor: COLORS.white, borderWidth: 1.5, borderColor: COLORS.border, borderRadius: 14, paddingHorizontal: SPACING.md, paddingVertical: SPACING.md, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.md },
+  dropdownBtnText: { flex: 1, fontSize: FONT_SIZES.md, color: COLORS.text },
+  dropdownList: { backgroundColor: COLORS.white, borderWidth: 1.5, borderColor: COLORS.border, borderRadius: 14, marginBottom: SPACING.md, overflow: 'hidden' },
+  dropdownItem: { minHeight: 48, justifyContent: 'center', paddingHorizontal: SPACING.md, paddingVertical: SPACING.md, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   dropdownItemActive: { backgroundColor: COLORS.lavender },
-  dropdownItemText: { fontSize: FONT_SIZES.base, color: COLORS.text },
-  dropdownItemTextActive: { color: COLORS.purple, fontWeight: '700' },
-  smartFillBtn: { backgroundColor: COLORS.lavender, borderRadius: RADIUS.md, borderWidth: 1.5, borderColor: COLORS.lavenderAccent, padding: SPACING.lg, flexDirection: 'row', alignItems: 'center', gap: SPACING.md, marginBottom: SPACING.lg, ...SHADOWS.sm },
-  smartFillIcon: { fontSize: 24 },
-  smartFillTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.purple },
-  smartFillSub: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, marginTop: 2 },
+  dropdownItemText: { fontSize: FONT_SIZES.md, color: COLORS.text },
+  dropdownItemTextActive: { color: COLORS.purpleDark, fontWeight: '700' },
+  smartFillBtn: { backgroundColor: COLORS.lavender, borderRadius: 20, padding: SPACING.lg, flexDirection: 'row', alignItems: 'center', gap: SPACING.md, marginBottom: SPACING.lg },
+  smartFillTitle: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.purpleDark },
+  smartFillSub: { fontSize: FONT_SIZES.sm, lineHeight: 18, color: COLORS.textMid, marginTop: 2 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
-  focusChip: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs, paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, borderRadius: RADIUS.pill, borderWidth: 1.5, borderColor: COLORS.border, backgroundColor: COLORS.bg },
-  focusChipActive: { backgroundColor: COLORS.lavender, borderColor: COLORS.lavenderAccent },
-  focusChipEmoji: { fontSize: 14 },
-  focusChipText: { fontSize: FONT_SIZES.xs, fontWeight: '600', color: COLORS.textMid },
-  focusChipTextActive: { color: COLORS.purple },
-  bankTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', marginBottom: SPACING.md },
-  questionRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.md, marginBottom: SPACING.md },
-  checkbox: { width: 20, height: 20, borderRadius: 6, borderWidth: 2, borderColor: COLORS.border, backgroundColor: COLORS.bg, alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 1 },
-  checkboxActive: { backgroundColor: COLORS.purple, borderColor: COLORS.purple },
-  checkmark: { color: COLORS.white, fontSize: 11, fontWeight: '800' },
-  questionText: { flex: 1, fontSize: FONT_SIZES.sm, color: COLORS.textMid, lineHeight: 20 },
+  focusChip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: SPACING.md, borderRadius: 22, borderWidth: 1.5, borderColor: COLORS.border, backgroundColor: COLORS.white },
+  focusChipActive: { backgroundColor: COLORS.lavender, borderColor: COLORS.purpleDark },
+  focusChipText: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.text },
+  focusChipTextActive: { color: COLORS.purpleDark },
+  bankTitle: { fontSize: FONT_SIZES.lg, fontWeight: '800', color: COLORS.text, marginBottom: SPACING.md },
+  questionRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.md, minHeight: 44, paddingVertical: SPACING.sm },
+  checkbox: { width: 26, height: 26, borderRadius: 8, borderWidth: 2, borderColor: COLORS.textMid, backgroundColor: COLORS.white, alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 1 },
+  checkboxActive: { backgroundColor: COLORS.purpleDark, borderColor: COLORS.purpleDark },
+  questionText: { flex: 1, fontSize: FONT_SIZES.md, color: COLORS.text, lineHeight: 22 },
   questionTextActive: { color: COLORS.text, fontWeight: '600' },
   customQRow: { flexDirection: 'row', gap: SPACING.sm, alignItems: 'center', marginBottom: SPACING.sm },
-  addQBtn: { backgroundColor: COLORS.purple, borderRadius: RADIUS.sm, paddingHorizontal: SPACING.lg, paddingVertical: SPACING.md },
-  addQBtnText: { color: COLORS.white, fontWeight: '700', fontSize: FONT_SIZES.sm },
-  customQItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingVertical: SPACING.xs },
-  customQText: { flex: 1, fontSize: FONT_SIZES.sm, color: COLORS.text, lineHeight: 20 },
-  customQRemove: { fontSize: 14, color: COLORS.textLight, paddingLeft: SPACING.sm },
-  nextBtn: { backgroundColor: COLORS.purple, borderRadius: RADIUS.pill, paddingVertical: SPACING.lg, alignItems: 'center', marginBottom: SPACING.xl, ...SHADOWS.md },
-  nextBtnText: { color: COLORS.white, fontWeight: '700', fontSize: FONT_SIZES.base },
-  saveBtn: { backgroundColor: COLORS.purple, borderRadius: RADIUS.pill, paddingVertical: SPACING.lg, alignItems: 'center', marginBottom: SPACING.md, ...SHADOWS.md },
-  saveBtnText: { color: COLORS.white, fontWeight: '700', fontSize: FONT_SIZES.base },
-  reportBanner: { backgroundColor: COLORS.mint, borderRadius: RADIUS.md, borderWidth: 1.5, borderColor: COLORS.mintAccent, padding: SPACING.lg, flexDirection: 'row', alignItems: 'center', gap: SPACING.md, marginBottom: SPACING.lg, ...SHADOWS.sm },
-  reportBannerIcon: { fontSize: 24 },
-  reportBannerTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.successText },
-  reportBannerSub: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, marginTop: 2 },
-  reportBannerArrow: { fontSize: FONT_SIZES.lg, color: COLORS.successText },
-  savedCard: { backgroundColor: COLORS.white, borderRadius: RADIUS.md, borderWidth: 1.5, borderColor: COLORS.border, marginBottom: SPACING.md, overflow: 'hidden', ...SHADOWS.sm },
+  addQBtn: { minHeight: 48, justifyContent: 'center', backgroundColor: COLORS.purpleDark, borderRadius: 14, paddingHorizontal: SPACING.lg },
+  addQBtnText: { color: COLORS.white, fontWeight: '700', fontSize: FONT_SIZES.base },
+  customQItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: COLORS.border },
+  customQText: { flex: 1, fontSize: FONT_SIZES.md, color: COLORS.text, lineHeight: 22, paddingVertical: SPACING.sm },
+  customQRemove: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  nextBtn: { minHeight: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.purpleDark, borderRadius: 16, paddingHorizontal: SPACING.xl, marginBottom: SPACING.xl },
+  nextBtnText: { color: COLORS.white, fontWeight: '700', fontSize: FONT_SIZES.md },
+  saveBtn: { minHeight: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.purpleDark, borderRadius: 16, paddingHorizontal: SPACING.xl, marginBottom: SPACING.md },
+  saveBtnText: { color: COLORS.white, fontWeight: '700', fontSize: FONT_SIZES.md },
+  reportBanner: { backgroundColor: COLORS.mint, borderRadius: 20, padding: SPACING.lg, flexDirection: 'row', alignItems: 'center', gap: SPACING.md, marginBottom: SPACING.lg },
+  reportBannerTitle: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.successText },
+  reportBannerSub: { fontSize: FONT_SIZES.sm, lineHeight: 18, color: COLORS.textMid, marginTop: 2 },
+  savedCard: { backgroundColor: COLORS.white, borderRadius: 20, borderWidth: 1, borderColor: COLORS.border, marginBottom: SPACING.md, overflow: 'hidden' },
   savedCardHeader: { flexDirection: 'row', alignItems: 'flex-start', padding: SPACING.lg },
-  savedCardTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.text },
-  savedCardDate: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, marginTop: 2 },
+  savedCardTitle: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: COLORS.text },
+  savedCardDate: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, marginTop: 2 },
   summaryPreview: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.md },
-  summaryPreviewLabel: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.textLight, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 2 },
-  summaryPreviewText: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, lineHeight: 18 },
+  summaryPreviewLabel: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.textMid, marginBottom: 2 },
+  summaryPreviewText: { fontSize: FONT_SIZES.base, color: COLORS.text, lineHeight: 20 },
   savedCardActions: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: COLORS.border },
-  savedActionBtn: { flex: 1, alignItems: 'center', paddingVertical: SPACING.md, borderRightWidth: 1, borderRightColor: COLORS.border },
-  savedActionBtnText: { fontSize: FONT_SIZES.xs, fontWeight: '600', color: COLORS.purple },
+  savedActionBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRightWidth: 1, borderRightColor: COLORS.border },
+  savedActionBtnText: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.purpleDark },
   savedActionBtnDanger: { borderRightWidth: 0 },
-  savedActionBtnDangerText: { fontSize: FONT_SIZES.xs, fontWeight: '600', color: COLORS.errorText },
-  emptyState: { alignItems: 'center', paddingVertical: SPACING.xxxl },
-  emptyIcon: { fontSize: 40, marginBottom: SPACING.md },
+  savedActionBtnDangerText: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.errorText },
+  emptyState: { alignItems: 'center', backgroundColor: COLORS.white, borderRadius: 20, borderWidth: 1, borderColor: COLORS.border, padding: SPACING.xl },
+  emptyIcon: { width: 56, height: 56, borderRadius: 18, backgroundColor: COLORS.lavender, alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.md },
   emptyTitle: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: COLORS.text, marginBottom: SPACING.xs },
-  emptySub: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, textAlign: 'center', lineHeight: 20, maxWidth: 260, marginBottom: SPACING.xl },
-  emptyBtn: { backgroundColor: COLORS.purple, borderRadius: RADIUS.pill, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md },
-  emptyBtnText: { color: COLORS.white, fontWeight: '700', fontSize: FONT_SIZES.sm },
+  emptySub: { fontSize: FONT_SIZES.base, color: COLORS.textMid, textAlign: 'center', lineHeight: 20, maxWidth: 260, marginBottom: SPACING.xl },
+  emptyBtn: { minHeight: 52, alignSelf: 'stretch', justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.purpleDark, borderRadius: 16, paddingHorizontal: SPACING.xl },
+  emptyBtnText: { color: COLORS.white, fontWeight: '700', fontSize: FONT_SIZES.md },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalCard: { backgroundColor: COLORS.white, borderTopLeftRadius: RADIUS.lg, borderTopRightRadius: RADIUS.lg, padding: SPACING.xl, maxHeight: '90%' },
+  modalCard: { backgroundColor: COLORS.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: SPACING.xl, maxHeight: '90%' },
   modalTitle: { fontSize: FONT_SIZES.xl, fontWeight: '800', color: COLORS.text, marginBottom: SPACING.xs },
-  modalSub: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, marginBottom: SPACING.lg },
-  modalCloseBtn: { backgroundColor: COLORS.bg, borderRadius: RADIUS.pill, paddingVertical: SPACING.md, alignItems: 'center', marginTop: SPACING.sm, borderWidth: 1, borderColor: COLORS.border },
-  modalCloseBtnText: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.textMid },
+  modalSub: { fontSize: FONT_SIZES.base, color: COLORS.textMid, marginBottom: SPACING.lg },
+  modalCloseBtn: { minHeight: 52, justifyContent: 'center', alignItems: 'center', borderRadius: 16, marginTop: SPACING.sm, borderWidth: 1.5, borderColor: COLORS.border },
+  modalCloseBtnText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text },
 });

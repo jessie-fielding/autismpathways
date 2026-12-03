@@ -16,7 +16,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
+import { COLORS, SPACING, FONT_SIZES } from '../../lib/theme';
+import { Ionicons } from '@expo/vector-icons';
+import ScreenHeader from '../../components/ScreenHeader';
+import { loadChildren, getActiveChildId } from '../../services/childManager';
+
+type IonName = React.ComponentProps<typeof Ionicons>['name'];
 import { useIsPremium } from '../../hooks/useIsPremium';
 import { useChildChanged } from '../../hooks/useChildChanged';
 import {trackPaywallViewed, trackTalkingPointsOpened, logScreenView, useScreenTime} from '../../lib/analytics';
@@ -30,8 +35,6 @@ interface Pushback { objection: string; response: string; }
 interface TalkingPoint { script: string; pushbacks?: Pushback[]; }
 interface FollowUpStep { title: string; script: string; timing?: string; }
 interface AudienceData {
-  icon: string;
-  color: string;
   title: string;
   subtitle: string;
   points: TalkingPoint[];
@@ -42,7 +45,6 @@ interface Profile { childName?: string; childAge?: string; diagnosis?: string; }
 // ── Content library ────────────────────────────────────────────────────────────
 const TP_CONTENT: Record<string, AudienceData> = {
   diagnostician: {
-    icon: '🔬', color: '#7C5CBF',
     title: 'Talking to a Diagnostician',
     subtitle: 'Getting a timely, thorough autism evaluation',
     points: [
@@ -95,7 +97,6 @@ const TP_CONTENT: Record<string, AudienceData> = {
   },
 
   school: {
-    icon: '🏫', color: '#F5A623',
     title: 'Talking to Your School / IEP Team',
     subtitle: 'Advocating for the right supports and services',
     points: [
@@ -145,7 +146,6 @@ const TP_CONTENT: Record<string, AudienceData> = {
   },
 
   insurance: {
-    icon: '📋', color: '#4BBFAD',
     title: 'Talking to Insurance',
     subtitle: 'Getting coverage for therapies and services',
     points: [
@@ -187,7 +187,6 @@ const TP_CONTENT: Record<string, AudienceData> = {
   },
 
   therapist: {
-    icon: '🧠', color: '#F76C6C',
     title: 'Talking to Your Therapist',
     subtitle: 'Maximizing the effectiveness of therapy sessions',
     points: [
@@ -225,7 +224,6 @@ const TP_CONTENT: Record<string, AudienceData> = {
   },
 
   family: {
-    icon: '🏡', color: '#6C7FF7',
     title: 'Talking to Family & Friends',
     subtitle: 'Building a supportive network',
     points: [
@@ -266,6 +264,25 @@ const TP_CONTENT: Record<string, AudienceData> = {
 };
 
 // ── Main component ────────────────────────────────────────────────────────────
+const AUDIENCE_LOOKS: Record<string, { short: string; icon: IonName; tint: string; ink: string }> = {
+  diagnostician: { short: 'Diagnostician', icon: 'clipboard-outline',        tint: COLORS.lavender, ink: COLORS.purpleDark },
+  school:        { short: 'School',        icon: 'school-outline',           tint: COLORS.yellow,   ink: '#7A6020' },
+  insurance:     { short: 'Insurance',     icon: 'shield-checkmark-outline', tint: COLORS.mint,     ink: '#0A7A5A' },
+  therapist:     { short: 'Therapist',     icon: 'chatbubbles-outline',      tint: COLORS.peach,    ink: '#9A4A1E' },
+  family:        { short: 'Family',        icon: 'home-outline',             tint: COLORS.blue,     ink: '#2C5F8A' },
+};
+const DEFAULT_LOOK = { short: '', icon: 'chatbubble-outline' as IonName, tint: COLORS.lavender, ink: COLORS.purpleDark };
+
+function ageFromDob(dob?: string): string {
+  if (!dob) return '';
+  const d = new Date(dob);
+  if (isNaN(d.getTime())) return '';
+  const now = new Date();
+  let years = now.getFullYear() - d.getFullYear();
+  if (now.getMonth() < d.getMonth() || (now.getMonth() === d.getMonth() && now.getDate() < d.getDate())) years -= 1;
+  return years >= 0 && years < 120 ? String(years) : '';
+}
+
 export default function TalkingPointsScreen() {
   useScreenTime('talking_points');
   useEffect(() => { logScreenView('talking_points'); trackTalkingPointsOpened(); }, []);
@@ -274,9 +291,9 @@ export default function TalkingPointsScreen() {
   const { isPremium } = useIsPremium();
 
   const [selectedAudience, setSelectedAudience] = useState('diagnostician');
-  const [expandedPushbacks, setExpandedPushbacks] = useState<Record<number, boolean>>({});
+  const [expandedPushbacks, setExpandedPushbacks] = useState<Record<string, boolean>>({});
   const [profile, setProfile] = useState<Profile>({});
-  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   useFocusEffect(useCallback(() => {
     loadProfile();
@@ -284,443 +301,331 @@ export default function TalkingPointsScreen() {
 
   useChildChanged(() => { loadProfile(); });
 
+  // The child the family has selected comes first; the older saved profile fills any gaps.
   const loadProfile = async () => {
     try {
-      const raw = await AsyncStorage.getItem('ap_profile');
-      if (raw) setProfile(JSON.parse(raw));
+      const [kids, activeId, raw, legacy] = await Promise.all([
+        loadChildren(), getActiveChildId(),
+        AsyncStorage.getItem('profile'), AsyncStorage.getItem('ap_profile'),
+      ]);
+      const saved = raw ? JSON.parse(raw) : legacy ? JSON.parse(legacy) : {};
+      const child = kids.find(c => c.id === activeId) ?? kids[0] ?? null;
+      setProfile({
+        childName: child?.name || saved?.childName || undefined,
+        childAge: ageFromDob(child?.dob) || (saved?.childAge != null ? String(saved.childAge) : undefined),
+        diagnosis: child?.diagnosis || saved?.diagnosis || undefined,
+      });
     } catch {}
   };
 
   const currentAudience = TP_CONTENT[selectedAudience];
+  const look = AUDIENCE_LOOKS[selectedAudience] ?? DEFAULT_LOOK;
 
+  // Fills in the child's details. With nothing saved, the script still reads naturally.
   const getScript = (script: string) => {
-    let s = script;
-    if (profile.childName) s = s.replace(/\b\[CHILD\]\b/g, profile.childName);
-    if (profile.childAge) s = s.replace(/\b\[AGE\]\b/g, profile.childAge);
-    if (profile.diagnosis) s = s.replace(/\b\[DIAGNOSIS\]\b/g, profile.diagnosis);
-    return s;
+    const age = profile.childAge
+      ? (/^\d+$/.test(profile.childAge) ? `${profile.childAge} years old` : profile.childAge)
+      : '(age)';
+    return script
+      .replace(/\[CHILD\]/g, profile.childName || 'my child')
+      .replace(/\[AGE\]/g, age)
+      .replace(/\[DIAGNOSIS\]/g, profile.diagnosis || 'autism');
   };
 
-  const copyToClipboard = (text: string, idx: number) => {
+  const copyToClipboard = (text: string, key: string) => {
     Clipboard.setStringAsync(text);
-    setCopiedIdx(idx);
-    setTimeout(() => setCopiedIdx(null), 2000);
-    Alert.alert('Copied!', 'The text has been copied to your clipboard.');
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(k => (k === key ? null : k)), 2000);
   };
 
-  const shareScript = async (text: string) => {
-    try {
-      await Share.share({
-        message: text,
-      });
-    } catch (error: any) {
-      Alert.alert('Error', 'Failed to share script: ' + error.message);
-    }
+  const openPaywall = () => { trackPaywallViewed('talking_points'); router.push('/paywall'); };
+
+  const CopyButton = ({ text, id, label }: { text: string; id: string; label: string }) => {
+    const done = copiedKey === id;
+    return (
+      <TouchableOpacity
+        style={[styles.copyBtn, done && styles.copyBtnCopied]}
+        onPress={() => copyToClipboard(text, id)}
+        accessibilityRole="button"
+        accessibilityLabel={done ? 'Copied' : label}
+      >
+        <Ionicons name={done ? 'checkmark' : 'copy-outline'} size={20} color={done ? COLORS.successText : COLORS.purpleDark} />
+      </TouchableOpacity>
+    );
   };
 
   const renderPremiumGate = () => (
-    <View style={styles.premiumGateCard}>
-      <Text style={styles.premiumGateIcon}>✨</Text>
-      <Text style={styles.premiumGateTitle}>Unlock All Talking Points</Text>
-      <Text style={styles.premiumGateSub}>
+    <View style={styles.gateCard}>
+      <View style={styles.gateIcon}>
+        <Ionicons name="lock-open-outline" size={24} color={COLORS.purpleDark} />
+      </View>
+      <Text style={styles.gateTitle}>Unlock all Talking Points</Text>
+      <Text style={styles.gateSub}>
         Go Premium to access all 5 audience types, unlimited scripts, pushback responses, and follow-up plans.
       </Text>
-      <TouchableOpacity style={styles.premiumGateBtn} onPress={() => (trackPaywallViewed('talking_points'), router.push('/paywall'))}>
-        <Text style={styles.premiumGateBtnText}>Go Premium</Text>
+      <TouchableOpacity style={styles.primaryBtn} onPress={openPaywall} accessibilityRole="button">
+        <Text style={styles.primaryBtnText}>Go Premium</Text>
       </TouchableOpacity>
     </View>
   );
 
+  const scriptsLocked = !isPremium && selectedAudience !== 'diagnostician' && selectedAudience !== 'school'
+    && currentAudience.points.length > FREE_SCRIPTS;
+
   return (
     <View style={styles.container}>
-      {/* AP-branded header */}
-      <View style={[styles.headerBar, { paddingTop: insets.top + SPACING.sm }]}>
-        <View style={styles.headerTop}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
-            <Text style={styles.backText}>← Back</Text>
-          </TouchableOpacity>
-          <Text style={styles.headerBarTitle}>Talking Points</Text>
-          <TouchableOpacity onPress={() => router.push('/')} style={styles.homeBtn}>
-            <Text style={styles.homeText}>🏠</Text>
-          </TouchableOpacity>
-        </View>
-        <LinearGradient
-          colors={['#FF6B6B', '#FFD93D', '#6BCB77', '#4D96FF', '#C77DFF']}
-          start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-          style={styles.rainbow}
-        />
-      </View>
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollViewContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <Text style={styles.subheader}>Scripts for advocating for your child</Text>
+      <ScreenHeader title="Talking Points" border={false} />
+      <LinearGradient
+        colors={[COLORS.peachAccent, COLORS.yellowAccent, COLORS.mintAccent, COLORS.blueAccent, COLORS.lavenderAccent]}
+        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+        style={styles.rainbow}
+      />
 
-        {/* Audience Selector */}
-        <View style={styles.audienceSelector}>
+      {/* Who are you talking to? Pills scroll sideways so none are ever cut off. */}
+      <View style={styles.audienceBar}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.audienceScroll}
+          contentContainerStyle={styles.audienceSelector}
+        >
           {Object.keys(TP_CONTENT).map((key, index) => {
-            const audience = TP_CONTENT[key];
             const isLocked = !isPremium && index >= FREE_AUDIENCES;
             const isSelected = selectedAudience === key;
+            const l = AUDIENCE_LOOKS[key] ?? { ...DEFAULT_LOOK, short: TP_CONTENT[key].title };
             return (
               <TouchableOpacity
                 key={key}
-                style={[
-                  styles.audienceBtn,
-                  { backgroundColor: isSelected ? audience.color : COLORS.white },
-                  isSelected && styles.audienceBtnSelected,
-                  isLocked && styles.audienceBtnLocked,
-                ]}
-                onPress={() => !isLocked && setSelectedAudience(key)}
-                disabled={isLocked}
+                style={[styles.audienceBtn, isSelected && styles.audienceBtnSelected]}
+                onPress={() => (isLocked ? openPaywall() : setSelectedAudience(key))}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                accessibilityLabel={isLocked ? `${l.short}, Premium` : l.short}
               >
-                <Text style={styles.audienceIcon}>{audience.icon}</Text>
-                <Text style={[
-                  styles.audienceText,
-                  { color: isSelected ? COLORS.white : COLORS.text },
-                  isLocked && { color: COLORS.textLight },
-                ]}>{audience.title}</Text>
-                {isLocked && <Text style={styles.lockIcon}>🔒</Text>}
+                <Ionicons
+                  name={isLocked ? 'lock-closed-outline' : l.icon}
+                  size={17}
+                  color={isSelected ? COLORS.white : isLocked ? COLORS.textMid : COLORS.purpleDark}
+                />
+                <Text
+                  style={[styles.audienceText, isSelected && styles.audienceTextSelected, isLocked && styles.audienceTextLocked]}
+                  numberOfLines={1}
+                >
+                  {l.short}
+                </Text>
               </TouchableOpacity>
             );
           })}
+        </ScrollView>
+      </View>
+
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={[styles.scrollViewContent, { paddingBottom: insets.bottom + SPACING.xl }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Audience heading */}
+        <View style={styles.heading}>
+          <View style={[styles.headingIcon, { backgroundColor: look.tint }]}>
+            <Ionicons name={look.icon} size={24} color={look.ink} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.headingTitle}>{currentAudience.title}</Text>
+            <Text style={styles.headingSub}>{currentAudience.subtitle}</Text>
+          </View>
         </View>
 
-        {/* Talking Points List */}
-        <View style={styles.pointsList}>
-          <Text style={styles.pointsListTitle}>{currentAudience.title}</Text>
-          <Text style={styles.pointsListSubtitle}>{currentAudience.subtitle}</Text>
-
-          {currentAudience.points.map((point, index) => {
-            const isLocked = !isPremium && index >= FREE_SCRIPTS && selectedAudience !== 'diagnostician' && selectedAudience !== 'school';
-            const scriptText = getScript(point.script);
-            const isCopied = copiedIdx === index;
-
-            return (
-              <View key={index} style={styles.pointCard}>
-                <View style={styles.pointHeader}>
-                  <View style={styles.pointNumber}><Text style={styles.pointNumberText}>{index + 1}</Text></View>
-                  <Text style={styles.pointScript}>{scriptText}</Text>
-                  <TouchableOpacity
-                    style={[styles.copyBtn, isCopied && styles.copyBtnCopied]}
-                    onPress={() => copyToClipboard(scriptText, index)}
-                  >
-                    <Text style={styles.copyBtnText}>{isCopied ? '✅' : '📋'}</Text>
-                  </TouchableOpacity>
+        {/* Scripts */}
+        {currentAudience.points.map((point, index) => {
+          const scriptText = getScript(point.script);
+          const pbKey = `${selectedAudience}-${index}`;
+          const pbOpen = !!expandedPushbacks[pbKey];
+          return (
+            <View key={pbKey} style={styles.pointCard}>
+              <View style={styles.pointHeader}>
+                <View style={[styles.pointNumber, { backgroundColor: look.tint }]}>
+                  <Text style={[styles.pointNumberText, { color: look.ink }]}>{index + 1}</Text>
                 </View>
-
-                {point.pushbacks && point.pushbacks.length > 0 && (
-                  <>
-                    <TouchableOpacity
-                      style={styles.pushbackToggle}
-                      onPress={() => setExpandedPushbacks(prev => ({ ...prev, [index]: !prev[index] }))}
-                    >
-                      <Text style={styles.pushbackToggleText}>
-                        {expandedPushbacks[index] ? 'Hide Pushbacks ▲' : 'Show Pushbacks ▼'}
-                      </Text>
-                    </TouchableOpacity>
-
-                    {expandedPushbacks[index] && (
-                      <View style={styles.pushbacksWrap}>
-                        {point.pushbacks.map((pb, pbIdx) => (
-                          <View key={pbIdx} style={styles.pushbackItem}>
-                            <Text style={styles.pushbackObjLabel}>Objection:</Text>
-                            <Text style={styles.pushbackObjText}>{getScript(pb.objection)}</Text>
-                            <Text style={styles.pushbackRespLabel}>Response:</Text>
-                            <View style={styles.pushbackRespRow}>
-                              <Text style={styles.pushbackRespText}>{getScript(pb.response)}</Text>
-                              <TouchableOpacity
-                                style={styles.pushbackCopyBtn}
-                                onPress={() => copyToClipboard(getScript(pb.response), index * 100 + pbIdx)}
-                              >
-                                <Text style={styles.copyBtnText}>📋</Text>
-                              </TouchableOpacity>
-                            </View>
-                          </View>
-                        ))}
-                      </View>
-                    )}
-                  </>
-                )}
-
-                {isLocked && renderPremiumGate()}
+                <Text style={styles.pointScript}>{scriptText}</Text>
+                <CopyButton text={scriptText} id={`p-${pbKey}`} label="Copy this script" />
               </View>
-            );
-          })}
 
-          {!isPremium && selectedAudience !== 'diagnostician' && selectedAudience !== 'school' && currentAudience.points.length > FREE_SCRIPTS && (
-            renderPremiumGate()
-          )}
-        </View>
+              {point.pushbacks && point.pushbacks.length > 0 && (
+                <>
+                  <TouchableOpacity
+                    style={styles.pushbackToggle}
+                    onPress={() => setExpandedPushbacks(prev => ({ ...prev, [pbKey]: !prev[pbKey] }))}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: pbOpen }}
+                  >
+                    <Text style={styles.pushbackToggleText}>
+                      {pbOpen ? 'Hide pushback replies' : 'What if they push back?'}
+                    </Text>
+                    <Ionicons name={pbOpen ? 'chevron-up' : 'chevron-down'} size={18} color={COLORS.purpleDark} />
+                  </TouchableOpacity>
 
-        {/* Follow-up Plans */}
+                  {pbOpen && (
+                    <View style={styles.pushbacksWrap}>
+                      {point.pushbacks.map((pb, pbIdx) => (
+                        <View key={pbIdx} style={[styles.pushbackItem, pbIdx > 0 && styles.pushbackItemBorder]}>
+                          <Text style={styles.pushbackObjLabel}>If they say</Text>
+                          <Text style={styles.pushbackObjText}>{getScript(pb.objection)}</Text>
+                          <Text style={styles.pushbackRespLabel}>You can say</Text>
+                          <View style={styles.pushbackRespRow}>
+                            <Text style={styles.pushbackRespText}>{getScript(pb.response)}</Text>
+                            <CopyButton text={getScript(pb.response)} id={`pb-${pbKey}-${pbIdx}`} label="Copy this reply" />
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </>
+              )}
+            </View>
+          );
+        })}
+
+        {scriptsLocked && renderPremiumGate()}
+
+        {/* Follow-up plans */}
         {currentAudience.followup && currentAudience.followup.length > 0 && (
-          <View style={styles.pointsList}>
-            <Text style={styles.pointsListTitle}>Follow-up Plans</Text>
-            <Text style={styles.pointsListSubtitle}>What to do after the conversation</Text>
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>After the conversation</Text>
+            <Text style={styles.sectionSub}>Follow-up steps, with words you can send</Text>
 
             {!isPremium ? (
-              <View style={styles.followupTeaser}>
-                <Text style={styles.followupTeaserIcon}>🗓️</Text>
-                <Text style={styles.followupTeaserTitle}>Unlock Follow-up Plans</Text>
-                <Text style={styles.followupTeaserSub}>
+              <View style={styles.gateCard}>
+                <View style={styles.gateIcon}>
+                  <Ionicons name="calendar-outline" size={24} color={COLORS.purpleDark} />
+                </View>
+                <Text style={styles.gateTitle}>Unlock follow-up plans</Text>
+                <Text style={styles.gateSub}>
                   Go Premium to access detailed follow-up plans for every audience, ensuring you never miss a step.
                 </Text>
-                <TouchableOpacity style={styles.premiumGateBtn} onPress={() => (trackPaywallViewed('talking_points'), router.push('/paywall'))}>
-                  <Text style={styles.premiumGateBtnText}>Go Premium</Text>
+                <TouchableOpacity style={styles.primaryBtn} onPress={openPaywall} accessibilityRole="button">
+                  <Text style={styles.primaryBtnText}>Go Premium</Text>
                 </TouchableOpacity>
               </View>
             ) : (
               <View style={styles.followupCard}>
                 {currentAudience.followup.map((step, index) => (
-                  <View key={index} style={[styles.followupItem, index < currentAudience.followup.length - 1 && styles.followupItemBorder]}>
-                    <View style={styles.followupStep}><Text style={styles.followupStepText}>{index + 1}</Text></View>
-                    <View style={styles.followupBody}>
-                      <Text style={styles.followupTitle}>{step.title}</Text>
-                      {step.timing && <Text style={styles.followupTiming}>{step.timing}</Text>}
-                      <View style={styles.followupScriptRow}>
-                        <Text style={styles.followupScript}>{getScript(step.script)}</Text>
-                        <TouchableOpacity
-                          style={styles.pushbackCopyBtn}
-                          onPress={() => copyToClipboard(getScript(step.script), index * 1000)}
-                        >
-                          <Text style={styles.copyBtnText}>📋</Text>
-                        </TouchableOpacity>
+                  <View key={index} style={[styles.followupItem, index > 0 && styles.followupItemBorder]}>
+                    <View style={styles.followupTop}>
+                      <View style={styles.followupStep}><Text style={styles.followupStepText}>{index + 1}</Text></View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.followupTitle}>{step.title}</Text>
+                        {!!step.timing && <Text style={styles.followupTiming}>{step.timing}</Text>}
                       </View>
+                      <CopyButton text={getScript(step.script)} id={`f-${selectedAudience}-${index}`} label="Copy this message" />
                     </View>
+                    <Text style={styles.followupScript}>{getScript(step.script)}</Text>
                   </View>
                 ))}
               </View>
             )}
           </View>
         )}
-
-        <View style={{ height: insets.bottom }} />
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.bg,
-  },
-  headerBar: { backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-  headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm },
-  backBtn: { paddingVertical: SPACING.xs },
-  backText: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.purple },
-  headerBarTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
-  homeBtn: { paddingVertical: SPACING.xs },
-  homeText: { fontSize: 20 },
+  container: { flex: 1, backgroundColor: COLORS.bg },
   rainbow: { height: 4 },
-  scrollView: {
-    flex: 1,
-  },
-  scrollViewContent: {
-    padding: SPACING.md,
-    paddingTop: SPACING.lg,
-  },
-  subheader: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textMid,
-    textAlign: 'center',
-    marginBottom: SPACING.xl,
-  },
-  // Audience selector
-  audienceSelector: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: SPACING.sm,
-    marginBottom: SPACING.xl,
-  },
+
+  // Audience pills
+  audienceBar: { backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  audienceScroll: { flexGrow: 0 },
+  audienceSelector: { paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, gap: SPACING.sm, alignItems: 'center' },
   audienceBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: SPACING.sm,
-    paddingHorizontal: SPACING.md,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    gap: SPACING.xs,
+    flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6,
+    minHeight: 44, paddingHorizontal: SPACING.lg, borderRadius: 22,
+    borderWidth: 1.5, borderColor: COLORS.border, backgroundColor: COLORS.white,
   },
-  audienceBtnSelected: {
-    borderColor: 'transparent',
-  },
-  audienceBtnLocked: {
-    opacity: 0.6,
-  },
-  audienceIcon: {
-    fontSize: FONT_SIZES.sm,
-  },
-  audienceText: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: '700',
-  },
-  lockIcon: {
-    fontSize: FONT_SIZES.xs,
-    marginLeft: SPACING.xs,
-  },
-  // Talking points list
-  pointsList: {
-    marginBottom: SPACING.xl,
-  },
-  pointsListTitle: {
-    fontSize: FONT_SIZES.lg,
-    fontWeight: '800',
-    color: COLORS.text,
-    marginBottom: SPACING.xs,
-    textAlign: 'center',
-  },
-  pointsListSubtitle: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textMid,
-    textAlign: 'center',
-    marginBottom: SPACING.lg,
-  },
+  audienceBtnSelected: { backgroundColor: COLORS.purpleDark, borderColor: COLORS.purpleDark },
+  audienceText: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
+  audienceTextSelected: { color: COLORS.white },
+  audienceTextLocked: { color: COLORS.textMid },
+
+  scrollView: { flex: 1 },
+  scrollViewContent: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.xl },
+
+  heading: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, marginBottom: SPACING.lg },
+  headingIcon: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  headingTitle: { fontSize: FONT_SIZES.xl, fontWeight: '800', color: COLORS.text },
+  headingSub: { fontSize: FONT_SIZES.base, color: COLORS.textMid, marginTop: 2, lineHeight: 20 },
+
+  // Script cards
   pointCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: RADIUS.md,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    marginBottom: SPACING.md,
-    overflow: 'hidden',
-    ...SHADOWS.sm,
+    backgroundColor: COLORS.white, borderRadius: 20, borderWidth: 1, borderColor: COLORS.border,
+    marginBottom: SPACING.md, overflow: 'hidden',
   },
-  pointHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: SPACING.sm,
-    padding: SPACING.md,
-  },
+  pointHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.md, padding: SPACING.lg },
   pointNumber: {
-    width: 26, height: 26,
-    borderRadius: 8,
-    backgroundColor: COLORS.lavender,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-    marginTop: 2,
+    width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 1,
   },
-  pointNumberText: { fontSize: FONT_SIZES.xs, fontWeight: '800', color: COLORS.purple },
-  pointScript: { flex: 1, fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.text, lineHeight: 20 },
+  pointNumberText: { fontSize: FONT_SIZES.sm, fontWeight: '800' },
+  pointScript: { flex: 1, fontSize: FONT_SIZES.md, color: COLORS.text, lineHeight: 23 },
   copyBtn: {
-    width: 32, height: 32,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
+    width: 44, height: 44, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border,
+    backgroundColor: COLORS.bg, alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
   copyBtnCopied: { backgroundColor: COLORS.successBg, borderColor: COLORS.successBorder },
-  copyBtnText: { fontSize: 14 },
+
   // Pushbacks
   pushbackToggle: {
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    backgroundColor: COLORS.bg,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    minHeight: 48, paddingHorizontal: SPACING.lg, borderTopWidth: 1, borderTopColor: COLORS.border,
   },
-  pushbackToggleText: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.purple },
-  pushbacksWrap: {
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    backgroundColor: COLORS.bg,
+  pushbackToggleText: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.purpleDark },
+  pushbacksWrap: { borderTopWidth: 1, borderTopColor: COLORS.border, backgroundColor: COLORS.bg },
+  pushbackItem: { padding: SPACING.lg },
+  pushbackItemBorder: { borderTopWidth: 1, borderTopColor: COLORS.border },
+  pushbackObjLabel: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.textMid, marginBottom: 3 },
+  pushbackObjText: { fontSize: FONT_SIZES.base, fontStyle: 'italic', color: COLORS.textMid, lineHeight: 20, marginBottom: SPACING.md },
+  pushbackRespLabel: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.purpleDark, marginBottom: 3 },
+  pushbackRespRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.md },
+  pushbackRespText: { flex: 1, fontSize: FONT_SIZES.base, color: COLORS.text, lineHeight: 21 },
+
+  // Sections
+  section: { marginTop: SPACING.lg },
+  sectionTitle: { fontSize: 17, fontWeight: '800', color: COLORS.text },
+  sectionSub: { fontSize: FONT_SIZES.base, color: COLORS.textMid, marginTop: 2, marginBottom: SPACING.md },
+
+  // Premium
+  gateCard: {
+    backgroundColor: COLORS.white, borderRadius: 20, borderWidth: 1, borderColor: COLORS.border,
+    padding: SPACING.xl, alignItems: 'center', marginBottom: SPACING.md,
   },
-  pushbackItem: {
-    padding: SPACING.md,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+  gateIcon: {
+    width: 52, height: 52, borderRadius: 16, backgroundColor: COLORS.lavender,
+    alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.md,
   },
-  pushbackObjLabel: { fontSize: 10, fontWeight: '700', color: COLORS.textLight, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 3 },
-  pushbackObjText: { fontSize: FONT_SIZES.xs, fontStyle: 'italic', color: COLORS.textMid, marginBottom: SPACING.sm },
-  pushbackRespLabel: { fontSize: 10, fontWeight: '700', color: COLORS.purple, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 3 },
-  pushbackRespRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.sm },
-  pushbackRespText: { flex: 1, fontSize: FONT_SIZES.xs, color: COLORS.text, lineHeight: 18 },
-  pushbackCopyBtn: {
-    width: 26, height: 26,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
+  gateTitle: { fontSize: 17, fontWeight: '800', color: COLORS.text, marginBottom: SPACING.xs, textAlign: 'center' },
+  gateSub: { fontSize: FONT_SIZES.base, color: COLORS.textMid, textAlign: 'center', lineHeight: 21, marginBottom: SPACING.lg },
+  primaryBtn: {
+    minHeight: 52, alignSelf: 'stretch', justifyContent: 'center', alignItems: 'center',
+    borderRadius: 16, backgroundColor: COLORS.purpleDark, paddingHorizontal: SPACING.xl,
   },
-  // Premium gate card
-  premiumGateCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: RADIUS.md,
-    borderWidth: 1.5,
-    borderColor: COLORS.lavenderAccent,
-    padding: SPACING.xl,
-    alignItems: 'center',
-    marginBottom: SPACING.md,
-    ...SHADOWS.sm,
-  },
-  premiumGateIcon: { fontSize: 28, marginBottom: SPACING.sm },
-  premiumGateTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text, marginBottom: SPACING.xs, textAlign: 'center' },
-  premiumGateSub: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, textAlign: 'center', lineHeight: 18, marginBottom: SPACING.lg },
-  premiumGateBtn: {
-    backgroundColor: COLORS.purple,
-    borderRadius: RADIUS.pill,
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
-    ...SHADOWS.md,
-  },
-  premiumGateBtnText: { color: COLORS.white, fontWeight: '700', fontSize: FONT_SIZES.sm },
-  // Follow-up card
+  primaryBtnText: { color: COLORS.white, fontWeight: '700', fontSize: FONT_SIZES.md },
+
+  // Follow-up
   followupCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: RADIUS.md,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    overflow: 'hidden',
-    ...SHADOWS.sm,
+    backgroundColor: COLORS.white, borderRadius: 20, borderWidth: 1, borderColor: COLORS.border, overflow: 'hidden',
   },
-  followupItem: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.md, padding: SPACING.md },
-  followupItemBorder: { borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  followupItem: { padding: SPACING.lg },
+  followupItemBorder: { borderTopWidth: 1, borderTopColor: COLORS.border },
+  followupTop: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, marginBottom: SPACING.md },
   followupStep: {
-    width: 24, height: 24,
-    borderRadius: 12,
-    backgroundColor: COLORS.lavender,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-    marginTop: 2,
+    width: 30, height: 30, borderRadius: 10, backgroundColor: COLORS.lavender,
+    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
-  followupStepText: { fontSize: 10, fontWeight: '800', color: COLORS.purple },
-  followupBody: { flex: 1 },
-  followupTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.text, marginBottom: 2 },
-  followupTiming: { fontSize: 11, fontWeight: '700', color: '#4BBFAD', marginBottom: SPACING.xs },
-  followupScriptRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.sm },
+  followupStepText: { fontSize: FONT_SIZES.sm, fontWeight: '800', color: COLORS.purpleDark },
+  followupTitle: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text },
+  followupTiming: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: '#0A7A5A', marginTop: 2 },
   followupScript: {
-    flex: 1,
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textMid,
-    lineHeight: 18,
-    backgroundColor: COLORS.bg,
-    borderRadius: RADIUS.xs,
-    padding: SPACING.sm,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    fontSize: FONT_SIZES.base, color: COLORS.text, lineHeight: 21,
+    backgroundColor: COLORS.bg, borderRadius: 14, padding: SPACING.md,
   },
-  // Follow-up teaser
-  followupTeaser: {
-    backgroundColor: COLORS.white,
-    borderRadius: RADIUS.md,
-    borderWidth: 1.5,
-    borderColor: COLORS.lavenderAccent,
-    padding: SPACING.xl,
-    alignItems: 'center',
-    ...SHADOWS.sm,
-  },
-  followupTeaserIcon: { fontSize: 28, marginBottom: SPACING.sm },
-  followupTeaserTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text, marginBottom: SPACING.xs },
-  followupTeaserSub: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, textAlign: 'center', lineHeight: 18, marginBottom: SPACING.lg },
 });

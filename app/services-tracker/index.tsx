@@ -11,6 +11,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useChildChanged } from '../../hooks/useChildChanged';
 import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
 import CityCountyAutocomplete from '../../components/CityCountyAutocomplete';
+import ScreenHeader from '../../components/ScreenHeader';
+import { Ionicons } from '@expo/vector-icons';
 import { useIsPremium } from '../../hooks/useIsPremium';
 import { trackPaywallViewed, trackServicesTrackerOpened, trackServiceAdded, trackServiceEdited, trackServiceLimitReached, logScreenView, useScreenTime} from '../../lib/analytics';
 import {
@@ -60,18 +62,18 @@ interface Service {
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const SERVICE_TYPES = [
-  { value: 'ABA',           label: '🧠 ABA Therapy',         color: COLORS.lavenderAccent },
-  { value: 'Speech',        label: '🗣️ Speech Therapy',       color: COLORS.blueAccent },
-  { value: 'OT',            label: '🖐️ Occupational Therapy', color: COLORS.mintAccent },
-  { value: 'PT',            label: '🦵 Physical Therapy',     color: COLORS.peachAccent },
-  { value: 'Feeding',       label: '🍽️ Feeding Therapy',      color: COLORS.yellowAccent },
-  { value: 'Behavioral',    label: '💬 Behavioral Support',   color: COLORS.lavenderAccent },
-  { value: 'Personal Care', label: '🤝 Personal Care / PCA', color: COLORS.mintAccent },
-  { value: 'Respite',       label: '🏡 Respite Care',         color: COLORS.peachAccent },
-  { value: 'Social Skills', label: '👥 Social Skills Group',  color: COLORS.blueAccent },
-  { value: 'Music/Art',     label: '🎨 Music / Art Therapy',  color: COLORS.yellowAccent },
-  { value: 'Vision',        label: '👁️ Vision Therapy',       color: COLORS.blueAccent },
-  { value: 'Other',         label: '➕ Other',                color: COLORS.border },
+  { value: 'ABA',           label: 'ABA Therapy',         color: COLORS.lavenderAccent },
+  { value: 'Speech',        label: 'Speech Therapy',       color: COLORS.blueAccent },
+  { value: 'OT',            label: 'Occupational Therapy', color: COLORS.mintAccent },
+  { value: 'PT',            label: 'Physical Therapy',     color: COLORS.peachAccent },
+  { value: 'Feeding',       label: 'Feeding Therapy',      color: COLORS.yellowAccent },
+  { value: 'Behavioral',    label: 'Behavioral Support',   color: COLORS.lavenderAccent },
+  { value: 'Personal Care', label: 'Personal Care / PCA', color: COLORS.mintAccent },
+  { value: 'Respite',       label: 'Respite Care',         color: COLORS.peachAccent },
+  { value: 'Social Skills', label: 'Social Skills Group',  color: COLORS.blueAccent },
+  { value: 'Music/Art',     label: 'Music / Art Therapy',  color: COLORS.yellowAccent },
+  { value: 'Vision',        label: 'Vision Therapy',       color: COLORS.blueAccent },
+  { value: 'Other',         label: 'Other',                color: COLORS.border },
 ];
 
 const FUNDING_SOURCES = ['Medicaid', 'Waiver', 'Insurance', 'School / IEP', 'Private Pay', 'Other'];
@@ -80,7 +82,7 @@ const STATUS_CONFIG: Record<ServiceStatus, { label: string; color: string; bg: s
   active:  { label: 'Active',   color: COLORS.successText, bg: COLORS.successBg },
   pending: { label: 'Pending',  color: COLORS.infoText,    bg: COLORS.infoBg },
   paused:  { label: 'Paused',   color: COLORS.warningText, bg: COLORS.warningBg },
-  ended:   { label: 'Ended',    color: COLORS.textLight,   bg: COLORS.border },
+  ended:   { label: 'Ended',    color: COLORS.textMid,   bg: COLORS.border },
 };
 
 const DAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -380,14 +382,7 @@ export default function ServicesTrackerScreen() {
   // ─────────────────────────────────────────────────────────────────────────────
   return (
     <View style={s.container}>
-      {/* Header */}
-      <View style={[s.header, { paddingTop: insets.top + SPACING.sm }]}>
-        <TouchableOpacity onPress={() => router.back()} style={s.backBtn} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
-          <Text style={s.backText}>← Back</Text>
-        </TouchableOpacity>
-        <Text style={s.headerTitle}>Services Tracker</Text>
-        <View style={{ width: 60 }} />
-      </View>
+      <ScreenHeader title="Services Tracker" />
 
       <ScrollView style={s.scroll} contentContainerStyle={s.scrollContent} showsVerticalScrollIndicator={false}>
 
@@ -441,7 +436,7 @@ export default function ServicesTrackerScreen() {
           <View style={s.upgradeNudge}>
             <Text style={s.upgradeNudgeText}>
               {services.length >= FREE_SERVICES
-                ? `You're tracking ${services.length} services — most families have 6+. Upgrade to track them all. 💜`
+                ? `You're tracking ${services.length} services — most families have 6+. Upgrade to track them all. `
                 : `1 service slot left on the free plan — most families have 6+ services.`}
             </Text>
             <TouchableOpacity onPress={() => (trackPaywallViewed('services_tracker'), router.push('/paywall' as any))} style={s.upgradeBtn}>
@@ -455,7 +450,7 @@ export default function ServicesTrackerScreen() {
           const d = daysUntil(svc.renewalDate)!;
           return (
             <View key={svc.id} style={s.urgentCard}>
-              <Text style={s.urgentIcon}>⚠️</Text>
+              <Ionicons name="alert-circle-outline" size={22} color={COLORS.warningText} />
               <View style={{ flex: 1 }}>
                 <Text style={s.urgentTitle}>{svc.type} renewal in {d} day{d !== 1 ? 's' : ''}</Text>
                 <Text style={s.urgentSub}>{svc.providerName} · Auth #{svc.authorizationNumber || 'N/A'}</Text>
@@ -482,11 +477,10 @@ export default function ServicesTrackerScreen() {
         {/* Empty state */}
         {filtered.length === 0 && (
           <View style={s.emptyState}>
-            <Text style={s.emptyIcon}>🗂️</Text>
             <Text style={s.emptyTitle}>No services tracked yet</Text>
             <Text style={s.emptyBody}>Add therapies and support services to track schedules, providers, and renewal dates.</Text>
             <TouchableOpacity style={s.emptyBtn} onPress={openAdd}>
-              <Text style={s.emptyBtnText}>+ Add First Service</Text>
+              <Text style={s.emptyBtnText}>Add your first service</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -499,11 +493,11 @@ export default function ServicesTrackerScreen() {
           const displayName = svc.type === 'Other' && svc.customType ? svc.customType : info.label;
 
           return (
-            <View key={svc.id} style={[s.serviceCard, { borderLeftColor: info.color }]}>
+            <View key={svc.id} style={s.serviceCard}>
               {/* Top row */}
               <View style={s.cardTop}>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.cardType}>{displayName}</Text>
+                  <View style={s.cardTypeRow}><View style={[s.typeDot, { backgroundColor: info.color }]} /><Text style={s.cardType}>{displayName}</Text></View>
                   <Text style={s.cardProvider}>{svc.providerName}</Text>
                 </View>
                 <View style={[s.statusBadge, { backgroundColor: statusCfg.bg }]}>
@@ -549,7 +543,7 @@ export default function ServicesTrackerScreen() {
                   style={s.addressRow}
                   onPress={() => Linking.openURL(`https://maps.apple.com/?q=${encodeURIComponent(svc.address!)}`)}
                 >
-                  <Text style={s.addressText}>📍 {svc.address}</Text>
+                  <Text style={s.addressText}>{svc.address}</Text>
                 </TouchableOpacity>
               ) : null}
 
@@ -563,7 +557,7 @@ export default function ServicesTrackerScreen() {
                   </Text>
                 ) : null}
                 {svc.reminders.length > 0 ? (
-                  <Text style={s.metaText}>· 🔔 {svc.reminders.length} reminder{svc.reminders.length > 1 ? 's' : ''}</Text>
+                  <Text style={s.metaText}>· {svc.reminders.length} reminder{svc.reminders.length > 1 ? 's' : ''}</Text>
                 ) : null}
               </View>
 
@@ -575,7 +569,7 @@ export default function ServicesTrackerScreen() {
                   <Text style={[s.cardActionText, { color: COLORS.errorText }]}>Remove</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => openEdit(svc)} style={[s.cardActionBtn, s.editBtn]}>
-                  <Text style={[s.cardActionText, { color: COLORS.purple }]}>Edit</Text>
+                  <Text style={[s.cardActionText, { color: COLORS.purpleDark }]}>Edit</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -586,8 +580,8 @@ export default function ServicesTrackerScreen() {
       </ScrollView>
 
       {/* FAB */}
-      <TouchableOpacity style={[s.fab, { bottom: insets.bottom + 24 }]} onPress={openAdd} activeOpacity={0.85}>
-        <Text style={s.fabText}>+</Text>
+      <TouchableOpacity style={[s.fab, { bottom: insets.bottom + 24 }]} onPress={openAdd} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Add a service">
+        <Ionicons name="add" size={28} color={COLORS.white} />
       </TouchableOpacity>
 
       {/* ── Add / Edit Modal ── */}
@@ -622,13 +616,13 @@ export default function ServicesTrackerScreen() {
               {form.type === 'Other' && (
                 <>
                   <Text style={s.fieldLabel}>Custom Service Name</Text>
-                  <TextInput style={s.input} value={form.customType} onChangeText={(v) => setForm({ ...form, customType: v })} placeholder="e.g., Hippotherapy" placeholderTextColor={COLORS.textLight} />
+                  <TextInput style={s.input} value={form.customType} onChangeText={(v) => setForm({ ...form, customType: v })} placeholder="e.g., Hippotherapy" placeholderTextColor={COLORS.textMid} />
                 </>
               )}
 
               {/* Provider */}
               <Text style={s.fieldLabel}>Provider Name *</Text>
-              <TextInput style={s.input} value={form.providerName} onChangeText={(v) => setForm({ ...form, providerName: v })} placeholder="e.g., Bright Futures ABA" placeholderTextColor={COLORS.textLight} />
+              <TextInput style={s.input} value={form.providerName} onChangeText={(v) => setForm({ ...form, providerName: v })} placeholder="e.g., Bright Futures ABA" placeholderTextColor={COLORS.textMid} />
 
               <Text style={s.fieldLabel}>Address / City</Text>
               <CityCountyAutocomplete
@@ -641,11 +635,11 @@ export default function ServicesTrackerScreen() {
               <View style={s.twoCol}>
                 <View style={{ flex: 1 }}>
                   <Text style={s.fieldLabel}>Phone</Text>
-                  <TextInput style={s.input} value={form.providerPhone} onChangeText={(v) => setForm({ ...form, providerPhone: v })} keyboardType="phone-pad" placeholderTextColor={COLORS.textLight} placeholder="(555) 000-0000" />
+                  <TextInput style={s.input} value={form.providerPhone} onChangeText={(v) => setForm({ ...form, providerPhone: v })} keyboardType="phone-pad" placeholderTextColor={COLORS.textMid} placeholder="(555) 000-0000" />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={s.fieldLabel}>Email</Text>
-                  <TextInput style={s.input} value={form.providerEmail} onChangeText={(v) => setForm({ ...form, providerEmail: v })} keyboardType="email-address" autoCapitalize="none" placeholderTextColor={COLORS.textLight} placeholder="provider@email.com" />
+                  <TextInput style={s.input} value={form.providerEmail} onChangeText={(v) => setForm({ ...form, providerEmail: v })} keyboardType="email-address" autoCapitalize="none" placeholderTextColor={COLORS.textMid} placeholder="provider@email.com" />
                 </View>
               </View>
 
@@ -670,7 +664,7 @@ export default function ServicesTrackerScreen() {
               </View>
 
               {/* ── Schedule ── */}
-              <Text style={s.sectionLabel}>📅 Schedule</Text>
+              <Text style={s.sectionLabel}>Schedule</Text>
               <View style={s.chipGrid}>
                 {(['weekly', 'biweekly', 'occasional'] as ScheduleMode[]).map((m) => (
                   <TouchableOpacity key={m} style={[s.chip, form.scheduleMode === m && s.chipOn]} onPress={() => setForm({ ...form, scheduleMode: m })}>
@@ -701,7 +695,7 @@ export default function ServicesTrackerScreen() {
               {form.scheduleMode === 'occasional' && (
                 <>
                   <Text style={s.fieldLabel}>Date (YYYY-MM-DD)</Text>
-                  <TextInput style={s.input} value={form.occasionalDate} onChangeText={(v) => setForm({ ...form, occasionalDate: v })} placeholder="e.g., 2025-06-20" placeholderTextColor={COLORS.textLight} />
+                  <TextInput style={s.input} value={form.occasionalDate} onChangeText={(v) => setForm({ ...form, occasionalDate: v })} placeholder="e.g., 2025-06-20" placeholderTextColor={COLORS.textMid} />
                 </>
               )}
 
@@ -753,18 +747,18 @@ export default function ServicesTrackerScreen() {
               )}
 
               {/* ── Reminders ── */}
-              <Text style={s.sectionLabel}>🔔 Reminders</Text>
+              <Text style={s.sectionLabel}>Reminders</Text>
               <View style={s.chipGrid}>
                 {REMINDER_OPTIONS.map((r) => (
                   <TouchableOpacity key={r.key} style={[s.chip, form.reminders.includes(r.key) && s.chipOn]} onPress={() => toggleReminder(r.key)}>
-                    <Text style={[s.chipText, form.reminders.includes(r.key) && s.chipTextOn]}>{r.icon} {r.label}</Text>
+                    <Text style={[s.chipText, form.reminders.includes(r.key) && s.chipTextOn]}>{r.label}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
 
               {form.reminders.includes('leave') && (
                 <View style={s.leaveBox}>
-                  <Text style={s.leaveBoxTitle}>🚗 Leave Reminder Setup</Text>
+                  <Text style={s.leaveBoxTitle}>Leave Reminder Setup</Text>
                   <Text style={s.leaveBoxSub}>We'll calculate your drive time and alert you when it's time to leave. Enter your starting address below.</Text>
                   <Text style={s.fieldLabel}>Your Starting Address</Text>
                   <CityCountyAutocomplete
@@ -784,19 +778,19 @@ export default function ServicesTrackerScreen() {
               <View style={s.twoCol}>
                 <View style={{ flex: 1 }}>
                   <Text style={s.fieldLabel}>Hours / Week</Text>
-                  <TextInput style={s.input} value={form.hoursPerWeek} onChangeText={(v) => setForm({ ...form, hoursPerWeek: v })} keyboardType="numeric" placeholder="e.g., 10" placeholderTextColor={COLORS.textLight} />
+                  <TextInput style={s.input} value={form.hoursPerWeek} onChangeText={(v) => setForm({ ...form, hoursPerWeek: v })} keyboardType="numeric" placeholder="e.g., 10" placeholderTextColor={COLORS.textMid} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={s.fieldLabel}>Auth #</Text>
-                  <TextInput style={s.input} value={form.authorizationNumber} onChangeText={(v) => setForm({ ...form, authorizationNumber: v })} placeholderTextColor={COLORS.textLight} placeholder="Optional" />
+                  <TextInput style={s.input} value={form.authorizationNumber} onChangeText={(v) => setForm({ ...form, authorizationNumber: v })} placeholderTextColor={COLORS.textMid} placeholder="Optional" />
                 </View>
               </View>
 
               <Text style={s.fieldLabel}>Renewal Date (YYYY-MM-DD)</Text>
-              <TextInput style={s.input} value={form.renewalDate} onChangeText={(v) => setForm({ ...form, renewalDate: v })} placeholder="e.g., 2025-12-31" placeholderTextColor={COLORS.textLight} />
+              <TextInput style={s.input} value={form.renewalDate} onChangeText={(v) => setForm({ ...form, renewalDate: v })} placeholder="e.g., 2025-12-31" placeholderTextColor={COLORS.textMid} />
 
               <Text style={s.fieldLabel}>Notes</Text>
-              <TextInput style={[s.input, s.textArea]} value={form.notes} onChangeText={(v) => setForm({ ...form, notes: v })} multiline placeholder="Contact person, portal URL, etc." placeholderTextColor={COLORS.textLight} />
+              <TextInput style={[s.input, s.textArea]} value={form.notes} onChangeText={(v) => setForm({ ...form, notes: v })} multiline placeholder="Contact person, portal URL, etc." placeholderTextColor={COLORS.textMid} />
 
               <View style={{ height: SPACING.md }} />
             </ScrollView>
@@ -888,24 +882,24 @@ const s = StyleSheet.create({
     backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.border,
   },
   backBtn: { padding: 4 },
-  backText: { fontSize: FONT_SIZES.md, color: COLORS.purple, fontWeight: '600' },
+  backText: { fontSize: FONT_SIZES.md, color: COLORS.purpleDark, fontWeight: '600' },
   headerTitle: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: COLORS.text },
 
   scroll: { flex: 1 },
-  scrollContent: { padding: SPACING.md },
+  scrollContent: { padding: SPACING.xl },
 
   // Week strip
   weekCard: {
-    backgroundColor: COLORS.lavender, borderRadius: RADIUS.lg, padding: SPACING.md,
+    backgroundColor: '#F4F0FF', borderRadius: 20, padding: SPACING.lg,
     marginBottom: SPACING.md,
   },
-  weekTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.purple, marginBottom: SPACING.sm },
+  weekTitle: { fontSize: 17, fontWeight: '800', color: COLORS.text, marginBottom: SPACING.sm },
   weekRow: { flexDirection: 'row', justifyContent: 'space-between' },
   weekDayCol: { alignItems: 'center', flex: 1 },
-  weekDayLabel: { fontSize: 11, color: COLORS.textLight, fontWeight: '600', marginBottom: 4 },
-  weekDayLabelToday: { color: COLORS.purple },
+  weekDayLabel: { fontSize: 11, color: COLORS.textMid, fontWeight: '600', marginBottom: 4 },
+  weekDayLabelToday: { color: COLORS.purpleDark },
   weekDayCircle: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  weekDayCircleToday: { backgroundColor: COLORS.purple },
+  weekDayCircleToday: { backgroundColor: COLORS.purpleDark },
   weekDayNum: { fontSize: FONT_SIZES.sm, color: COLORS.text, fontWeight: '500' },
   weekDayNumToday: { color: '#fff', fontWeight: '700' },
   weekDotRow: { flexDirection: 'row', gap: 2, marginTop: 3, height: 7 },
@@ -915,25 +909,25 @@ const s = StyleSheet.create({
   statsRow: { flexDirection: 'row', gap: SPACING.sm, marginBottom: SPACING.md },
   statCard: {
     flex: 1, backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
-    alignItems: 'center', borderTopWidth: 4, ...SHADOWS.sm,
+    alignItems: 'center', borderWidth: 1, borderColor: COLORS.border, borderTopWidth: 4,
   },
   statNum: { fontSize: FONT_SIZES.xl, fontWeight: '700', color: COLORS.text, marginBottom: 2 },
-  statLabel: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, textAlign: 'center' },
+  statLabel: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, textAlign: 'center' },
 
   // Nudge
   upgradeNudge: {
     backgroundColor: '#F3F0FF', borderRadius: RADIUS.lg, padding: SPACING.md,
     marginBottom: SPACING.md, borderWidth: 1, borderColor: '#E0D7FF',
   },
-  upgradeNudgeText: { fontSize: FONT_SIZES.sm, color: COLORS.purple, textAlign: 'center', marginBottom: 6 },
+  upgradeNudgeText: { fontSize: FONT_SIZES.sm, color: COLORS.purpleDark, textAlign: 'center', marginBottom: 6 },
   upgradeBtn: { alignSelf: 'center' },
-  upgradeBtnText: { fontSize: FONT_SIZES.sm, color: COLORS.purple, fontWeight: '700', textDecorationLine: 'underline' },
+  upgradeBtnText: { fontSize: FONT_SIZES.sm, color: COLORS.purpleDark, fontWeight: '700', textDecorationLine: 'underline' },
 
   // Urgent
   urgentCard: {
     backgroundColor: COLORS.warningBg, borderRadius: RADIUS.lg, padding: SPACING.md,
     flexDirection: 'row', alignItems: 'center', marginBottom: SPACING.sm,
-    borderLeftWidth: 4, borderLeftColor: COLORS.warningText, gap: SPACING.sm,
+    gap: SPACING.sm,
   },
   urgentIcon: { fontSize: 20 },
   urgentTitle: { color: COLORS.warningText, fontWeight: '700', fontSize: FONT_SIZES.sm },
@@ -942,32 +936,34 @@ const s = StyleSheet.create({
   // Filter chips
   filterScroll: { flexGrow: 0, marginBottom: SPACING.md },
   filterChip: {
-    paddingVertical: 7, paddingHorizontal: SPACING.md, borderRadius: RADIUS.pill,
+    minHeight: 44, justifyContent: 'center', paddingHorizontal: SPACING.lg, borderRadius: 22,
     backgroundColor: COLORS.white, marginRight: SPACING.sm, borderWidth: 1, borderColor: COLORS.border,
   },
-  filterChipOn: { backgroundColor: COLORS.purple, borderColor: COLORS.purple },
+  filterChipOn: { backgroundColor: COLORS.purpleDark, borderColor: COLORS.purpleDark },
   filterChipText: { fontSize: FONT_SIZES.sm, color: COLORS.text, fontWeight: '500' },
   filterChipTextOn: { color: '#fff' },
 
   // Empty
   emptyState: {
     alignItems: 'center', paddingVertical: SPACING.xl * 2,
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, marginTop: SPACING.md,
+    backgroundColor: COLORS.white, borderRadius: 20, marginTop: SPACING.md, borderWidth: 1, borderStyle: 'dashed', borderColor: COLORS.lavenderAccent,
   },
   emptyIcon: { fontSize: 48, marginBottom: SPACING.md },
   emptyTitle: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: COLORS.text, marginBottom: SPACING.sm },
-  emptyBody: { fontSize: FONT_SIZES.sm, color: COLORS.textLight, textAlign: 'center', maxWidth: '80%', marginBottom: SPACING.lg, lineHeight: 20 },
-  emptyBtn: { backgroundColor: COLORS.purple, paddingVertical: SPACING.md, paddingHorizontal: SPACING.xl, borderRadius: RADIUS.lg },
+  emptyBody: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, textAlign: 'center', maxWidth: '80%', marginBottom: SPACING.lg, lineHeight: 20 },
+  emptyBtn: { backgroundColor: COLORS.purpleDark, minHeight: 48, justifyContent: 'center', paddingHorizontal: SPACING.xl, borderRadius: 14 },
   emptyBtnText: { color: '#fff', fontWeight: '700', fontSize: FONT_SIZES.md },
 
   // Service card
   serviceCard: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, marginBottom: SPACING.md,
-    borderLeftWidth: 5, ...SHADOWS.sm, overflow: 'hidden',
+    backgroundColor: COLORS.white, borderRadius: 20, marginBottom: SPACING.md,
+    borderWidth: 1, borderColor: COLORS.border, overflow: 'hidden',
   },
   cardTop: { flexDirection: 'row', alignItems: 'flex-start', padding: SPACING.md, paddingBottom: SPACING.sm },
-  cardType: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text },
-  cardProvider: { fontSize: FONT_SIZES.sm, color: COLORS.textLight, marginTop: 2 },
+  cardTypeRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  typeDot: { width: 10, height: 10, borderRadius: 5 },
+  cardType: { flexShrink: 1, fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text },
+  cardProvider: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, marginTop: 2 },
   statusBadge: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: RADIUS.pill },
   statusBadgeText: { fontSize: FONT_SIZES.xs, fontWeight: '700' },
 
@@ -980,7 +976,7 @@ const s = StyleSheet.create({
     width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
     borderWidth: 1.5, borderColor: COLORS.border, backgroundColor: COLORS.bg,
   },
-  dayPillText: { fontSize: 11, fontWeight: '700', color: COLORS.textLight },
+  dayPillText: { fontSize: 11, fontWeight: '700', color: COLORS.textMid },
   dayPillTextOn: { color: COLORS.white },
   scheduleTime: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, fontWeight: '500' },
   occasionalBadge: {
@@ -990,30 +986,30 @@ const s = StyleSheet.create({
   occasionalBadgeText: { fontSize: 11, fontWeight: '700', color: '#7A6020' },
 
   addressRow: { paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm },
-  addressText: { fontSize: FONT_SIZES.sm, color: COLORS.purple, fontWeight: '500' },
+  addressText: { fontSize: FONT_SIZES.sm, color: COLORS.purpleDark, fontWeight: '500' },
 
   metaRow: {
     flexDirection: 'row', flexWrap: 'wrap', gap: 4,
     paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm,
     borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: SPACING.sm,
   },
-  metaText: { fontSize: FONT_SIZES.xs, color: COLORS.textLight },
+  metaText: { fontSize: FONT_SIZES.xs, color: COLORS.textMid },
 
-  notes: { paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm, fontStyle: 'italic', color: COLORS.textLight, fontSize: FONT_SIZES.sm },
+  notes: { paddingHorizontal: SPACING.md, paddingBottom: SPACING.sm, fontStyle: 'italic', color: COLORS.textMid, fontSize: FONT_SIZES.sm },
 
   cardActions: {
     flexDirection: 'row', justifyContent: 'flex-end', gap: SPACING.sm,
     paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm,
     borderTopWidth: 1, borderTopColor: COLORS.border,
   },
-  cardActionBtn: { paddingVertical: 6, paddingHorizontal: SPACING.md },
-  editBtn: { backgroundColor: COLORS.lavender, borderRadius: RADIUS.sm },
+  cardActionBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: SPACING.lg },
+  editBtn: { backgroundColor: '#F4F0FF', borderRadius: 12 },
   cardActionText: { fontSize: FONT_SIZES.sm, fontWeight: '700' },
 
   // FAB
   fab: {
     position: 'absolute', right: 24, width: 56, height: 56, borderRadius: 28,
-    backgroundColor: COLORS.purple, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: COLORS.purpleDark, alignItems: 'center', justifyContent: 'center',
     ...SHADOWS.md,
   },
   fabText: { color: '#fff', fontSize: 28, fontWeight: '300', lineHeight: 32 },
@@ -1028,7 +1024,7 @@ const s = StyleSheet.create({
   modalHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: COLORS.border, marginBottom: SPACING.md },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%', marginBottom: SPACING.md },
   modalTitle: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: COLORS.text },
-  modalCancel: { fontSize: FONT_SIZES.md, color: COLORS.purple, fontWeight: '600' },
+  modalCancel: { fontSize: FONT_SIZES.md, color: COLORS.purpleDark, fontWeight: '600' },
 
   sectionLabel: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text, marginTop: SPACING.lg, marginBottom: SPACING.sm },
   fieldLabel: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.textMid, marginTop: SPACING.md, marginBottom: 6 },
@@ -1043,7 +1039,7 @@ const s = StyleSheet.create({
 
   typeScroll: { flexGrow: 0, marginBottom: SPACING.sm },
   typeChip: {
-    paddingVertical: SPACING.sm, paddingHorizontal: SPACING.md, borderRadius: RADIUS.lg,
+    minHeight: 44, justifyContent: 'center', paddingHorizontal: SPACING.lg, borderRadius: 22,
     backgroundColor: COLORS.white, marginRight: SPACING.sm, borderWidth: 1, borderColor: COLORS.border,
   },
   typeChipText: { fontSize: FONT_SIZES.sm, color: COLORS.text, fontWeight: '500' },
@@ -1051,19 +1047,19 @@ const s = StyleSheet.create({
 
   chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, marginBottom: SPACING.sm },
   chip: {
-    paddingVertical: 7, paddingHorizontal: SPACING.md, borderRadius: RADIUS.pill,
+    minHeight: 44, justifyContent: 'center', paddingHorizontal: SPACING.lg, borderRadius: 22,
     backgroundColor: COLORS.white, borderWidth: 1, borderColor: COLORS.border,
   },
-  chipOn: { backgroundColor: COLORS.purple, borderColor: COLORS.purple },
+  chipOn: { backgroundColor: COLORS.purpleDark, borderColor: COLORS.purpleDark },
   chipText: { fontSize: FONT_SIZES.sm, color: COLORS.text, fontWeight: '500' },
   chipTextOn: { color: '#fff' },
 
-  dayPickerRow: { flexDirection: 'row', gap: 8, marginBottom: SPACING.sm },
+  dayPickerRow: { flexDirection: 'row', gap: 6, marginBottom: SPACING.sm },
   dayPickerCircle: {
-    width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center',
+    width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
     borderWidth: 1.5, borderColor: COLORS.border, backgroundColor: COLORS.bg,
   },
-  dayPickerText: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.textLight },
+  dayPickerText: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.textMid },
   dayPickerTextOn: { color: COLORS.white },
 
   pickerBtn: { justifyContent: 'center' },
@@ -1078,7 +1074,7 @@ const s = StyleSheet.create({
   leaveBoxNote: { fontSize: FONT_SIZES.xs, color: '#6B7280', marginTop: 6, fontStyle: 'italic' },
 
   saveBtn: {
-    backgroundColor: COLORS.purple, borderRadius: RADIUS.lg, paddingVertical: 16,
+    backgroundColor: COLORS.purpleDark, borderRadius: 16, minHeight: 52, justifyContent: 'center',
     alignItems: 'center', width: '100%', marginTop: SPACING.md,
   },
   saveBtnText: { color: '#fff', fontSize: FONT_SIZES.md, fontWeight: '700' },
@@ -1102,5 +1098,5 @@ const s = StyleSheet.create({
   durationOption: { paddingVertical: 12, paddingHorizontal: SPACING.md, borderRadius: RADIUS.sm, marginBottom: 4 },
   durationOptionOn: { backgroundColor: COLORS.lavender },
   durationOptionText: { fontSize: FONT_SIZES.md, color: COLORS.text, textAlign: 'center' },
-  durationOptionTextOn: { color: COLORS.purple, fontWeight: '700' },
+  durationOptionTextOn: { color: COLORS.purpleDark, fontWeight: '700' },
 });

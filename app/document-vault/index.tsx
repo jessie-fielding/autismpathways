@@ -8,6 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
 import { COLORS, SPACING, RADIUS, FONT_SIZES, SHADOWS } from '../../lib/theme';
+import ScreenHeader from '../../components/ScreenHeader';
+import { Ionicons } from '@expo/vector-icons';
 import { useIsPremium } from '../../hooks/useIsPremium';
 import { lambdaFetch, getValidToken } from '../../services/useAuth';
 import {trackPaywallViewed, trackDocumentVaultOpened, logScreenView, useScreenTime} from '../../lib/analytics';
@@ -224,7 +226,7 @@ export default function DocumentVaultScreen() {
         },
       };
       await saveVault(updated);
-      Alert.alert('✅ Uploaded', `${asset.name} has been securely uploaded to your vault.`);
+      Alert.alert('Uploaded', `${asset.name} has been securely uploaded to your vault.`);
 
     } catch (e: any) {
       console.error('Upload error:', e);
@@ -306,23 +308,11 @@ export default function DocumentVaultScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + SPACING.sm }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
-          <Text style={styles.backText}>← Back</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Document Vault</Text>
-        <View style={styles.headerBadge}>
-          {isPremium
-            ? <Text style={styles.headerBadgeText}>🔓 Unlocked</Text>
-            : <Text style={styles.headerBadgeText}>{haveCount}/{total} Ready</Text>
-          }
-        </View>
-      </View>
+      <ScreenHeader title="Document Vault" right={<Text style={styles.headerCount}>{haveCount} of {total} ready</Text>} />
 
       {loadingVault ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={COLORS.purple} />
+          <ActivityIndicator size="large" color={COLORS.purpleDark} />
           <Text style={styles.loadingText}>Loading your vault…</Text>
         </View>
       ) : (
@@ -330,28 +320,28 @@ export default function DocumentVaultScreen() {
           {/* Progress bar */}
           <View style={styles.progressCard}>
             <View style={styles.progressRow}>
-              <Text style={styles.progressTitle}>📁 Your Document Readiness</Text>
+              <Text style={styles.progressTitle}>Your document readiness</Text>
               <Text style={styles.progressPct}>{Math.round((haveCount / total) * 100)}%</Text>
             </View>
             <View style={styles.progressBarBg}>
               <View style={[styles.progressBarFill, { width: `${(haveCount / total) * 100}%` as any }]} />
             </View>
             <View style={styles.progressStats}>
-              <Text style={styles.progressStat}>✅ {haveCount} ready</Text>
-              <Text style={styles.progressStat}>☁️ {uploadedCount} in cloud</Text>
-              <Text style={styles.progressStat}>📌 {total - haveCount} still needed</Text>
+              <Text style={styles.progressStat}>{haveCount} ready</Text>
+              <Text style={styles.progressStat}>{uploadedCount} uploaded</Text>
+              <Text style={styles.progressStat}>{total - haveCount} still needed</Text>
             </View>
           </View>
 
           {/* HIPAA badge */}
           <View style={styles.hipaaNote}>
-            <Text style={styles.hipaaText}>🔒 HIPAA-Compliant Storage — Files are encrypted at rest and in transit using AWS S3 with server-side encryption (AES-256).</Text>
+            <Text style={styles.hipaaText}>Encrypted storage. Files are encrypted in transit and at rest (AES-256).</Text>
           </View>
 
           {/* Info note */}
           <View style={styles.infoNote}>
             <Text style={styles.infoNoteText}>
-              💡 Tap a document to toggle its status. {isPremium ? 'Tap ☁️ Upload to store a file securely.' : 'Upgrade to Premium to upload files.'}
+              Tap a status to change it. Tap Upload to store a file securely.
             </Text>
           </View>
 
@@ -380,19 +370,19 @@ export default function DocumentVaultScreen() {
                 const isDownloading = downloading === doc.id;
 
                 return (
-                  <View key={doc.id} style={[styles.docCard, { borderTopColor: doc.accentColor }]}>
+                  <View key={doc.id} style={styles.docCard}>
                     <View style={styles.docRow}>
-                      <Text style={styles.docIcon}>{doc.icon}</Text>
+                      <View style={styles.docIconTile}><Ionicons name="document-text-outline" size={20} color={COLORS.purpleDark} /></View>
                       <View style={styles.docInfo}>
                         <Text style={styles.docTitle}>{doc.title}</Text>
                         <Text style={styles.docDesc}>{doc.description}</Text>
                         <View style={styles.whyRow}>
-                          <Text style={styles.whyText}>💬 {doc.why}</Text>
+                          <Text style={styles.whyText}>{doc.why}</Text>
                         </View>
                         {status === 'uploaded' && vaultEntry?.fileName && (
                           <View style={styles.fileRow}>
                             <Text style={styles.fileName}>
-                              {vaultEntry.cloudUploaded ? '☁️' : '📎'} {vaultEntry.fileName}
+                              {vaultEntry.fileName}
                             </Text>
                             {vaultEntry.uploadedAt && (
                               <Text style={styles.fileDate}>
@@ -413,7 +403,7 @@ export default function DocumentVaultScreen() {
                         disabled={status === 'uploaded'}
                       >
                         <Text style={[styles.statusChipText, { color: cfg.color }]}>
-                          {cfg.icon} {cfg.label}
+                          {cfg.label}
                         </Text>
                       </TouchableOpacity>
 
@@ -427,8 +417,8 @@ export default function DocumentVaultScreen() {
                               disabled={isDownloading}
                             >
                               {isDownloading
-                                ? <ActivityIndicator size="small" color={COLORS.purple} />
-                                : <Text style={styles.viewBtnText}>👁 View</Text>
+                                ? <ActivityIndicator size="small" color={COLORS.purpleDark} />
+                                : <Text style={styles.viewBtnText}>View</Text>
                               }
                             </TouchableOpacity>
                           )}
@@ -443,8 +433,8 @@ export default function DocumentVaultScreen() {
                           disabled={isUploading}
                         >
                           {isUploading
-                            ? <ActivityIndicator size="small" color={COLORS.purple} />
-                            : <Text style={styles.uploadBtnText}>{isPremium ? '☁️ Upload' : '🔒 Upload'}</Text>
+                            ? <ActivityIndicator size="small" color={COLORS.purpleDark} />
+                            : <Text style={styles.uploadBtnText}>Upload</Text>
                           }
                         </TouchableOpacity>
                       )}
@@ -461,7 +451,7 @@ export default function DocumentVaultScreen() {
               <Text style={styles.upsellIcon}>⭐</Text>
               <Text style={styles.upsellTitle}>Unlock Secure Document Storage</Text>
               <Text style={styles.upsellBody}>
-                Premium members can upload PDFs and photos directly to HIPAA-compliant cloud storage — encrypted, accessible anywhere, always ready for appointments and appeals.
+                Premium members can upload PDFs and photos directly to encrypted cloud storage, accessible anywhere, always ready for appointments and appeals.
               </Text>
               <View style={styles.upsellBtn}>
                 <Text style={styles.upsellBtnText}>Upgrade to Premium →</Text>
@@ -494,7 +484,7 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.border,
   },
   backBtn: { padding: SPACING.xs },
-  backText: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.purple },
+  backText: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.purpleDark },
   headerTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
   headerBadge: {
     backgroundColor: COLORS.yellow,
@@ -505,53 +495,49 @@ const styles = StyleSheet.create({
   headerBadgeText: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: '#8B6914' },
 
   scrollContainer: { flex: 1 },
-  scroll: { paddingHorizontal: SPACING.lg, paddingTop: SPACING.lg },
+  scroll: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.xl },
+  headerCount: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.textMid },
 
   progressCard: {
     backgroundColor: COLORS.white,
-    borderRadius: RADIUS.md,
+    borderRadius: 20,
     padding: SPACING.lg,
     marginBottom: SPACING.md,
     borderWidth: 1,
     borderColor: COLORS.border,
-    ...SHADOWS.sm,
   },
   progressRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.sm },
-  progressTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.text },
-  progressPct: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: COLORS.purple },
+  progressTitle: { fontSize: 17, fontWeight: '800', color: COLORS.text },
+  progressPct: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: COLORS.purpleDark },
   progressBarBg: { height: 8, backgroundColor: COLORS.border, borderRadius: RADIUS.pill, overflow: 'hidden', marginBottom: SPACING.md },
-  progressBarFill: { height: '100%', backgroundColor: COLORS.purple, borderRadius: RADIUS.pill },
+  progressBarFill: { height: '100%', backgroundColor: COLORS.purpleDark, borderRadius: RADIUS.pill },
   progressStats: { flexDirection: 'row', gap: SPACING.lg },
   progressStat: { fontSize: FONT_SIZES.xs, color: COLORS.textMid },
 
   hipaaNote: {
-    backgroundColor: '#E8F5E9',
-    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.successBg,
+    borderRadius: 14,
     padding: SPACING.md,
     marginBottom: SPACING.sm,
-    borderWidth: 1,
-    borderColor: '#A5D6A7',
   },
-  hipaaText: { fontSize: FONT_SIZES.xs, color: '#2E7D32', lineHeight: 18 },
+  hipaaText: { fontSize: FONT_SIZES.sm, color: COLORS.successText, lineHeight: 19 },
 
   infoNote: {
     backgroundColor: COLORS.infoBg,
-    borderRadius: RADIUS.sm,
+    borderRadius: 14,
     padding: SPACING.md,
     marginBottom: SPACING.md,
-    borderWidth: 1,
-    borderColor: COLORS.infoBorder,
   },
-  infoNoteText: { fontSize: FONT_SIZES.xs, color: COLORS.infoText, lineHeight: 18 },
+  infoNoteText: { fontSize: FONT_SIZES.sm, color: COLORS.infoText, lineHeight: 18 },
 
   filterRow: { paddingBottom: SPACING.md, gap: SPACING.sm },
-  filterChip: { paddingHorizontal: SPACING.md, paddingVertical: 6, borderRadius: RADIUS.pill, backgroundColor: COLORS.white, borderWidth: 1, borderColor: COLORS.border },
-  filterChipActive: { backgroundColor: COLORS.purple, borderColor: COLORS.purple },
-  filterChipText: { fontSize: FONT_SIZES.xs, fontWeight: '600', color: COLORS.textMid },
+  filterChip: { flexShrink: 0, minHeight: 44, justifyContent: 'center', paddingHorizontal: SPACING.lg, borderRadius: 22, backgroundColor: COLORS.white, borderWidth: 1, borderColor: COLORS.border },
+  filterChipActive: { backgroundColor: COLORS.purpleDark, borderColor: COLORS.purpleDark },
+  filterChipText: { fontSize: FONT_SIZES.base, fontWeight: '600', color: COLORS.text },
   filterChipTextActive: { color: COLORS.white },
 
   group: { marginBottom: SPACING.xxl },
-  groupLabel: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.textLight, letterSpacing: 1, marginBottom: SPACING.md },
+  groupLabel: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.textMid, letterSpacing: 0.5, marginBottom: SPACING.md },
 
   docCard: {
     backgroundColor: COLORS.white,
@@ -560,39 +546,37 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.md,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderTopWidth: 3,
-    ...SHADOWS.sm,
   },
   docRow: { flexDirection: 'row', marginBottom: SPACING.md },
-  docIcon: { fontSize: 28, marginRight: SPACING.md, marginTop: 2 },
+  docIconTile: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#F4F0FF', alignItems: 'center', justifyContent: 'center', marginRight: SPACING.md },
   docInfo: { flex: 1 },
-  docTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text, marginBottom: 2 },
-  docDesc: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, marginBottom: SPACING.xs },
+  docTitle: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text, marginBottom: 2 },
+  docDesc: { fontSize: FONT_SIZES.sm, lineHeight: 18, color: COLORS.textMid, marginBottom: SPACING.xs },
   whyRow: { marginTop: 2 },
-  whyText: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, fontStyle: 'italic' },
+  whyText: { fontSize: FONT_SIZES.sm, lineHeight: 18, color: COLORS.textMid },
   fileRow: { marginTop: SPACING.xs },
-  fileName: { fontSize: FONT_SIZES.xs, color: COLORS.purple, fontWeight: '600' },
-  fileDate: { fontSize: 11, color: COLORS.textLight },
+  fileName: { fontSize: FONT_SIZES.xs, color: COLORS.purpleDark, fontWeight: '600' },
+  fileDate: { fontSize: 11, color: COLORS.textMid },
 
   actionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACING.sm },
-  statusChip: { flex: 1, paddingVertical: 7, borderRadius: RADIUS.pill, alignItems: 'center' },
-  statusChipText: { fontSize: FONT_SIZES.xs, fontWeight: '700' },
+  statusChip: { flex: 1, minHeight: 44, justifyContent: 'center', borderRadius: 14, alignItems: 'center' },
+  statusChipText: { fontSize: FONT_SIZES.sm, fontWeight: '700' },
 
   uploadedActions: { flex: 1, flexDirection: 'row', gap: SPACING.xs },
-  viewBtn: { flex: 1, paddingVertical: 7, borderRadius: RADIUS.pill, alignItems: 'center', backgroundColor: COLORS.lavender, borderWidth: 1, borderColor: COLORS.lavenderAccent },
-  viewBtnText: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.purpleDark },
+  viewBtn: { flex: 1, minHeight: 44, justifyContent: 'center', borderRadius: 14, alignItems: 'center', backgroundColor: COLORS.lavender, borderWidth: 1, borderColor: COLORS.lavenderAccent },
+  viewBtnText: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.purpleDark },
 
-  uploadBtn: { flex: 1, paddingVertical: 7, borderRadius: RADIUS.pill, alignItems: 'center', backgroundColor: COLORS.lavender, borderWidth: 1, borderColor: COLORS.lavenderAccent },
+  uploadBtn: { flex: 1, minHeight: 44, justifyContent: 'center', borderRadius: 14, alignItems: 'center', backgroundColor: COLORS.lavender, borderWidth: 1, borderColor: COLORS.lavenderAccent },
   uploadBtnLocked: { opacity: 0.7 },
-  uploadBtnText: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.purpleDark },
+  uploadBtnText: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.purpleDark },
 
-  removeBtn: { flex: 1, paddingVertical: 7, borderRadius: RADIUS.pill, alignItems: 'center', backgroundColor: COLORS.errorBg, borderWidth: 1, borderColor: COLORS.errorBorder },
-  removeBtnText: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.errorText },
+  removeBtn: { flex: 1, minHeight: 44, justifyContent: 'center', borderRadius: 14, alignItems: 'center', backgroundColor: COLORS.errorBg, borderWidth: 1, borderColor: COLORS.errorBorder },
+  removeBtnText: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.errorText },
 
   upsellCard: { backgroundColor: COLORS.lavender, borderRadius: RADIUS.md, padding: SPACING.xl, alignItems: 'center', marginTop: SPACING.md, borderWidth: 1, borderColor: COLORS.lavenderAccent },
   upsellIcon: { fontSize: 36, marginBottom: SPACING.sm },
   upsellTitle: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: COLORS.purpleDark, marginBottom: SPACING.sm, textAlign: 'center' },
   upsellBody: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, textAlign: 'center', lineHeight: 20, marginBottom: SPACING.lg },
-  upsellBtn: { backgroundColor: COLORS.purple, borderRadius: RADIUS.pill, paddingHorizontal: SPACING.xxl, paddingVertical: SPACING.md },
+  upsellBtn: { backgroundColor: COLORS.purpleDark, borderRadius: RADIUS.pill, paddingHorizontal: SPACING.xxl, paddingVertical: SPACING.md },
   upsellBtnText: { color: COLORS.white, fontWeight: '700', fontSize: FONT_SIZES.sm },
 });
