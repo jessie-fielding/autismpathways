@@ -7,7 +7,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
-  Platform, Modal, TextInput, Alert, KeyboardAvoidingView, Switch,
+  Platform, Modal, TextInput, Alert, KeyboardAvoidingView, Switch, Share,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
@@ -354,6 +354,31 @@ function FullTracker() {
     ]);
   };
 
+  // Plain-text summary a parent can send to an advocate, attorney or the state insurance office.
+  const appealText = (a: Appeal) => {
+    const lines = [a.title];
+    if (a.insurer) lines.push(`Insurer: ${a.insurer}`);
+    if (a.serviceType) lines.push(`Service: ${a.serviceType}`);
+    if (a.claimNumber) lines.push(`Claim number: ${a.claimNumber}`);
+    lines.push(`Status: ${STATUS_META[a.status].label}`);
+    if (a.denialDate) lines.push(`Denial date: ${fmtDate(a.denialDate)}`);
+    if (a.deadlineDate) lines.push(`Appeal deadline: ${fmtDate(a.deadlineDate)}`);
+    if (a.submittedDate) lines.push(`Submitted: ${fmtDate(a.submittedDate)}`);
+    if (a.notes) lines.push(`Notes: ${a.notes}`);
+    return lines.join('\n');
+  };
+
+  const shareAppeals = async (list: Appeal[]) => {
+    if (list.length === 0) return;
+    const title = list.length === 1 ? `Insurance appeal: ${list[0].title}` : 'Insurance appeals summary';
+    const message = `${title}\nAs of ${fmtDate(new Date().toISOString())}\n\n${list.map(appealText).join('\n\n')}`;
+    try {
+      await Share.share({ message, title });
+    } catch {
+      Alert.alert('Could not share', 'Please try again.');
+    }
+  };
+
   const filtered = appeals.filter(a => filterStatus === 'all' || a.status === filterStatus);
 
   // Stats
@@ -495,6 +520,9 @@ function FullTracker() {
                         <TouchableOpacity style={styles.actionBtn} onPress={() => openModal(appeal)} accessibilityRole="button">
                           <Text style={styles.actionBtnText}>Edit</Text>
                         </TouchableOpacity>
+                        <TouchableOpacity style={styles.actionBtn} onPress={() => shareAppeals([appeal])} accessibilityRole="button">
+                          <Text style={styles.actionBtnText}>Share</Text>
+                        </TouchableOpacity>
                         <TouchableOpacity style={[styles.actionBtn, styles.actionBtnDestructive]} onPress={() => handleDelete(appeal.id)} accessibilityRole="button">
                           <Text style={[styles.actionBtnText, styles.actionBtnTextDestructive]}>Delete</Text>
                         </TouchableOpacity>
@@ -504,6 +532,13 @@ function FullTracker() {
                 </View>
               );
             })
+          )}
+
+          {appeals.length > 1 && (
+            <TouchableOpacity style={styles.shareAllBtn} onPress={() => shareAppeals(appeals)} accessibilityRole="button">
+              <Ionicons name="share-outline" size={20} color={COLORS.purpleDark} />
+              <Text style={styles.shareAllBtnText}>Share all {appeals.length} appeals</Text>
+            </TouchableOpacity>
           )}
         </View>
 
@@ -716,6 +751,11 @@ const styles = StyleSheet.create({
     borderRadius: 14, borderWidth: 1.5, borderColor: COLORS.border, backgroundColor: COLORS.white,
   },
   actionBtnText: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.purpleDark },
+  shareAllBtn: {
+    flexDirection: 'row', gap: SPACING.sm, minHeight: 52, justifyContent: 'center', alignItems: 'center',
+    borderRadius: 16, borderWidth: 1.5, borderColor: COLORS.purpleDark, backgroundColor: COLORS.white, marginTop: SPACING.xs,
+  },
+  shareAllBtnText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.purpleDark },
   actionBtnDestructive: { borderColor: '#F3C9C3', backgroundColor: COLORS.errorBg },
   actionBtnTextDestructive: { color: COLORS.errorText },
 
