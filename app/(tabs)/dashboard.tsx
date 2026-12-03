@@ -457,7 +457,20 @@ export default function DashboardScreen() {
       accent: C.waiverAccent,
       iconBg: C.mint,
       quickAdd: null as null,
-    }] : []),
+    }] : []),    {
+      id: 'transition',
+      icon: '🎓',
+      ion: 'trail-sign-outline' as IonName,
+      ink: '#9A4A1E' as string,
+      name: t('Plan Ahead & Transition', 'Planifica el Futuro'),
+      route: '/transition',
+      progress: 0,
+      total: 0,
+      sub: t('Teen years to adult life', 'De la adolescencia a la vida adulta'),
+      accent: C.transitionAccent,
+      iconBg: C.peach,
+      quickAdd: null as null,
+    },
   ];
 
   const profoundMode = concerns.includes('profound');

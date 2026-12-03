@@ -5,6 +5,8 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SPACING, FONT_SIZES, RADIUS, SHADOWS } from '../../lib/theme';
+import { Ionicons } from '@expo/vector-icons';
+import ScreenHeader from '../../components/ScreenHeader';
 import NearMeButton from '../../components/NearMeButton';
 import { useIsPremium } from '../../hooks/useIsPremium';
 
@@ -103,16 +105,8 @@ export default function GroupHomeFinder() {
     const wCfg = WAITLIST_CONFIG[selected.waitlist];
     const sCfg = SUPPORT_CONFIG[selected.supportLevel];
     return (
-      <View style={[s.container, { paddingTop: insets.top }]}>
-        <View style={s.header}>
-          <TouchableOpacity onPress={() => setSelected(null)} style={s.backBtn}>
-            <Text style={s.backText}>← Back</Text>
-          </TouchableOpacity>
-          <Text style={s.headerTitle}>Group Home</Text>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/dashboard')}>
-            <Text style={s.homeBtn}>🏠</Text>
-          </TouchableOpacity>
-        </View>
+      <View style={s.container}>
+        <ScreenHeader title="Group Home" backLabel="Back" onBack={() => setSelected(null)} />
 
         <ScrollView contentContainerStyle={s.detailContent} showsVerticalScrollIndicator={false}>
           <View style={s.detailHero}>
@@ -131,12 +125,12 @@ export default function GroupHomeFinder() {
 
           {selected.waitlist === 'long-waitlist' && (
             <View style={s.warningCard}>
-              <Text style={s.warningText}>⚠️ Long waitlists are common for group homes. Apply as early as possible — ideally at age 18 or when your child turns 14. Contact the agency annually to confirm your spot.</Text>
+              <Text style={s.warningText}>Long waitlists are common for group homes. Apply as early as possible — ideally at age 18 or when your child turns 14. Contact the agency annually to confirm your spot.</Text>
             </View>
           )}
 
           <View style={s.infoCard}>
-            <Text style={s.infoLabel}>🏠 Services Included</Text>
+            <Text style={s.infoLabel}>Services Included</Text>
             <View style={s.servicesGrid}>
               {selected.services.map((svc) => (
                 <View key={svc} style={s.serviceChip}>
@@ -147,23 +141,23 @@ export default function GroupHomeFinder() {
           </View>
 
           <View style={s.infoCard}>
-            <Text style={s.infoLabel}>💰 Funding Source</Text>
+            <Text style={s.infoLabel}>Funding Source</Text>
             <Text style={s.infoValue}>{selected.fundingSource}</Text>
           </View>
 
           <View style={s.tipCard}>
-            <Text style={s.tipLabel}>📋 How to Apply</Text>
+            <Text style={s.tipLabel}>How to Apply</Text>
             <Text style={s.tipValue}>{selected.howToApply}</Text>
           </View>
 
           {selected.phone && (
             <TouchableOpacity style={s.callBtn} onPress={() => Linking.openURL(`tel:${selected.phone}`)}>
-              <Text style={s.callBtnText}>📞 Call {selected.phone}</Text>
+              <Text style={s.callBtnText}>Call {selected.phone}</Text>
             </TouchableOpacity>
           )}
           {selected.website && (
             <TouchableOpacity style={s.webBtn} onPress={() => Linking.openURL(selected.website!)}>
-              <Text style={s.webBtnText}>Visit Website →</Text>
+              <Text style={s.webBtnText}>Visit Website</Text>
             </TouchableOpacity>
           )}
         </ScrollView>
@@ -172,20 +166,12 @@ export default function GroupHomeFinder() {
   }
 
   return (
-    <View style={[s.container, { paddingTop: insets.top }]}>
-      <View style={s.header}>
-        <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Text style={s.backText}>← Back</Text>
-        </TouchableOpacity>
-        <Text style={s.headerTitle}>Group Home Finder</Text>
-        <TouchableOpacity onPress={() => router.push('/(tabs)/dashboard')}>
-          <Text style={s.homeBtn}>🏠</Text>
-        </TouchableOpacity>
-      </View>
+    <View style={s.container}>
+      <ScreenHeader title="Group Home Finder" backLabel="Back" onBack={() => router.back()} />
 
       {!isPremium && (
         <View style={s.premiumBanner}>
-          <Text style={s.premiumIcon}>⭐</Text>
+          <Ionicons name="star-outline" size={20} color="#7A6020" />
           <View style={{ flex: 1 }}>
             <Text style={s.premiumTitle}>Premium Feature</Text>
             <Text style={s.premiumSub}>Upgrade to access group home listings with waitlist status and application guidance.</Text>
@@ -194,7 +180,7 @@ export default function GroupHomeFinder() {
       )}
 
       <View style={s.heroBanner}>
-        <Text style={s.heroTitle}>🏡 Group Home Finder</Text>
+        <Text style={s.heroTitle}>Group Home Finder</Text>
         <Text style={s.heroSub}>Find state-funded group homes for adults with autism and developmental disabilities. Apply early — waitlists can be years long.</Text>
       </View>
 
@@ -211,7 +197,7 @@ export default function GroupHomeFinder() {
         <TextInput
           style={s.searchInput}
           placeholder="Search by state, city, or program name..."
-          placeholderTextColor={COLORS.textLight}
+          placeholderTextColor={COLORS.textMid}
           value={search}
           onChangeText={setSearch}
           autoCorrect={false}
@@ -221,7 +207,6 @@ export default function GroupHomeFinder() {
       <ScrollView contentContainerStyle={s.listContent} showsVerticalScrollIndicator={false}>
         {filtered.length === 0 && (
           <View style={s.emptyCard}>
-            <Text style={s.emptyEmoji}>🔍</Text>
             <Text style={s.emptyTitle}>No results found</Text>
             <Text style={s.emptyText}>Try a different state or contact your state's DD agency directly.</Text>
           </View>
@@ -245,8 +230,8 @@ export default function GroupHomeFinder() {
                 </View>
               </View>
               <View style={s.homeCardBottom}>
-                <Text style={s.capacityText}>👥 {home.capacity}</Text>
-                <Text style={s.fundingText}>💰 {home.fundingSource}</Text>
+                <Text style={s.capacityText}>{home.capacity}</Text>
+                <Text style={s.fundingText}>{home.fundingSource}</Text>
               </View>
             </TouchableOpacity>
           );
@@ -263,114 +248,73 @@ export default function GroupHomeFinder() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  header: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm,
-    borderBottomWidth: 1, borderBottomColor: COLORS.border, backgroundColor: COLORS.white,
-  },
-  backBtn: { padding: 4 },
-  backText: { fontSize: FONT_SIZES.sm, color: COLORS.purple, fontWeight: '600' },
-  headerTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
-  homeBtn: { fontSize: 20 },
 
-  premiumBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
-    backgroundColor: '#FFF8E7', borderBottomWidth: 1, borderBottomColor: '#F5D87A',
-    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm,
-  },
-  premiumIcon: { fontSize: 20 },
-  premiumTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: '#92400E' },
-  premiumSub: { fontSize: FONT_SIZES.xs, color: '#92400E' },
+  premiumBanner: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, backgroundColor: COLORS.yellow, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md },
+  premiumTitle: { fontSize: FONT_SIZES.base, fontWeight: '800', color: '#5C4712' },
+  premiumSub: { fontSize: FONT_SIZES.sm, color: '#5C4712', lineHeight: 18 },
 
-  heroBanner: { backgroundColor: '#4A1942', padding: SPACING.lg },
-  heroTitle: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: '#fff', marginBottom: 4 },
-  heroSub: { fontSize: FONT_SIZES.sm, color: 'rgba(255,255,255,0.85)' },
+  heroBanner: { backgroundColor: COLORS.peach, marginHorizontal: SPACING.xl, marginTop: SPACING.lg, borderRadius: 20, padding: SPACING.lg },
+  heroTitle: { fontSize: 20, fontWeight: '800', color: COLORS.text, marginBottom: 4 },
+  heroSub: { fontSize: FONT_SIZES.base, color: COLORS.text, lineHeight: 21 },
 
-  urgencyBanner: {
-    backgroundColor: '#FEF3C7', paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm,
-    borderBottomWidth: 1, borderBottomColor: '#FDE68A',
-  },
-  urgencyText: { fontSize: FONT_SIZES.sm, color: '#92400E', fontWeight: '600' },
+  urgencyBanner: { backgroundColor: COLORS.peach, marginHorizontal: SPACING.xl, marginTop: SPACING.md, borderRadius: 16, paddingHorizontal: SPACING.lg, paddingVertical: SPACING.md },
+  urgencyText: { fontSize: FONT_SIZES.base, color: '#6B2F14', fontWeight: '700', lineHeight: 20 },
 
-  nearMeRow: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACING.md,
-    paddingHorizontal: SPACING.lg, paddingTop: SPACING.md, paddingBottom: 4,
-  },
-  orText: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, fontStyle: 'italic' },
+  nearMeRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, paddingBottom: SPACING.sm },
+  orText: { fontSize: FONT_SIZES.sm, color: COLORS.textMid },
 
-  searchRow: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm },
-  searchInput: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.md, borderWidth: 1,
-    borderColor: COLORS.border, paddingHorizontal: SPACING.md, paddingVertical: 10,
-    fontSize: FONT_SIZES.sm, color: COLORS.text,
-  },
+  searchRow: { paddingHorizontal: SPACING.xl, paddingBottom: SPACING.md },
+  searchInput: { minHeight: 48, backgroundColor: COLORS.white, borderRadius: 14, borderWidth: 1.5, borderColor: COLORS.border, paddingHorizontal: SPACING.md, fontSize: FONT_SIZES.md, color: COLORS.text },
 
-  listContent: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xl },
+  listContent: { paddingHorizontal: SPACING.xl, paddingBottom: SPACING.xl },
   homeCard: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
-    marginBottom: SPACING.sm, borderWidth: 1, borderColor: COLORS.border, ...SHADOWS.sm,
+    backgroundColor: COLORS.white, borderRadius: 20, padding: SPACING.lg,
+    marginBottom: SPACING.sm, borderWidth: 1, borderColor: COLORS.border,
   },
   homeCardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.sm, marginBottom: 8 },
-  homeName: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.text },
-  homeCity: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, marginTop: 2 },
+  homeName: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text },
+  homeCity: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, marginTop: 2 },
   waitlistPill: { borderRadius: RADIUS.pill, paddingHorizontal: SPACING.sm, paddingVertical: 3 },
   waitlistPillText: { fontSize: FONT_SIZES.xs, fontWeight: '700' },
   homeCardBottom: { flexDirection: 'row', gap: SPACING.lg },
   capacityText: { fontSize: FONT_SIZES.xs, color: COLORS.textMid },
   fundingText: { fontSize: FONT_SIZES.xs, color: COLORS.textMid },
 
-  emptyCard: { alignItems: 'center', paddingVertical: SPACING.xl },
-  emptyEmoji: { fontSize: 40, marginBottom: SPACING.sm },
-  emptyTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
-  emptyText: { fontSize: FONT_SIZES.sm, color: COLORS.textLight, textAlign: 'center', marginTop: 4 },
+  emptyCard: { alignItems: 'center', backgroundColor: COLORS.white, borderRadius: 20, borderWidth: 1, borderColor: COLORS.border, padding: SPACING.xl },
+  emptyTitle: { fontSize: 17, fontWeight: '800', color: COLORS.text },
+  emptyText: { fontSize: FONT_SIZES.base, color: COLORS.textMid, textAlign: 'center', marginTop: 4, lineHeight: 21 },
 
   disclaimer: { paddingVertical: SPACING.lg },
-  disclaimerText: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, textAlign: 'center', lineHeight: 18 },
+  disclaimerText: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, textAlign: 'center', lineHeight: 19 },
 
   // Detail
-  detailContent: { padding: SPACING.lg, gap: SPACING.md },
-  detailHero: {
-    backgroundColor: '#4A1942', borderRadius: RADIUS.lg, padding: SPACING.lg, alignItems: 'center',
-  },
+  detailContent: { padding: SPACING.xl, gap: SPACING.md },
+  detailHero: { backgroundColor: COLORS.peach, borderRadius: 20, padding: SPACING.xl, alignItems: 'flex-start' },
   badge: { borderRadius: RADIUS.pill, paddingHorizontal: SPACING.sm, paddingVertical: 3 },
   badgeText: { fontSize: FONT_SIZES.xs, fontWeight: '700' },
-  detailName: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: '#fff', textAlign: 'center' },
-  detailCity: { fontSize: FONT_SIZES.sm, color: 'rgba(255,255,255,0.8)', marginTop: 4 },
-  detailCapacity: { fontSize: FONT_SIZES.xs, color: 'rgba(255,255,255,0.7)', marginTop: 4 },
+  detailName: { fontSize: 20, fontWeight: '800', color: COLORS.text, lineHeight: 26 },
+  detailCity: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, marginTop: 4 },
+  detailCapacity: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, marginTop: 4 },
 
-  warningCard: {
-    backgroundColor: '#FEF3C7', borderRadius: RADIUS.lg, padding: SPACING.md,
-    borderWidth: 1, borderColor: '#FDE68A',
-  },
-  warningText: { fontSize: FONT_SIZES.sm, color: '#92400E', lineHeight: 20 },
+  warningCard: { backgroundColor: COLORS.peach, borderRadius: 20, padding: SPACING.lg },
+  warningText: { fontSize: FONT_SIZES.base, color: '#6B2F14', lineHeight: 21 },
 
-  infoCard: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
-    borderWidth: 1, borderColor: COLORS.border, ...SHADOWS.sm,
-  },
-  infoLabel: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.textMid, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 },
-  infoValue: { fontSize: FONT_SIZES.sm, color: COLORS.text, lineHeight: 20 },
+  infoCard: { backgroundColor: COLORS.white, borderRadius: 20, padding: SPACING.lg, borderWidth: 1, borderColor: COLORS.border },
+  infoLabel: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.textMid, marginBottom: 6 },
+  infoValue: { fontSize: FONT_SIZES.md, color: COLORS.text, lineHeight: 22 },
   servicesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   serviceChip: {
     backgroundColor: '#F5F3FF', borderRadius: RADIUS.pill, paddingHorizontal: SPACING.sm, paddingVertical: 4,
   },
   serviceChipText: { fontSize: FONT_SIZES.xs, color: '#4A1942', fontWeight: '500' },
 
-  tipCard: {
-    backgroundColor: '#FFFBEB', borderRadius: RADIUS.lg, padding: SPACING.md,
-    borderWidth: 1, borderColor: '#FDE68A',
-  },
-  tipLabel: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: '#92400E', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
-  tipValue: { fontSize: FONT_SIZES.sm, color: '#78350F', lineHeight: 20 },
+  tipCard: { backgroundColor: COLORS.yellow, borderRadius: 20, padding: SPACING.lg },
+  tipLabel: { fontSize: FONT_SIZES.sm, fontWeight: '800', color: '#5C4712', marginBottom: 6 },
+  tipValue: { fontSize: FONT_SIZES.md, color: '#5C4712', lineHeight: 22 },
 
-  callBtn: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
-    alignItems: 'center', borderWidth: 1.5, borderColor: '#4A1942',
-  },
-  callBtnText: { fontSize: FONT_SIZES.base, fontWeight: '600', color: '#4A1942' },
+  callBtn: { minHeight: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.white, borderRadius: 16, borderWidth: 1.5, borderColor: COLORS.purpleDark, paddingHorizontal: SPACING.lg },
+  callBtnText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.purpleDark, textAlign: 'center' },
 
-  webBtn: {
-    backgroundColor: '#4A1942', borderRadius: RADIUS.lg, padding: SPACING.md, alignItems: 'center',
-  },
-  webBtnText: { fontSize: FONT_SIZES.base, fontWeight: '700', color: '#fff' },
+  webBtn: { minHeight: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.purpleDark, borderRadius: 16, paddingHorizontal: SPACING.lg },
+  webBtnText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.white, textAlign: 'center' },
 });

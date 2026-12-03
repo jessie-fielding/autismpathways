@@ -56,6 +56,14 @@ const SECTIONS: { label: string; tools: Tool[] }[] = [
         accentColor: COLORS.blueAccent,
       },
       {
+        icon: '🎓',
+        title: 'Plan Ahead & Transition',
+        description: 'Stage-by-stage plan from the early years through adult life.',
+        cta: 'Start',
+        route: '/transition',
+        accentColor: COLORS.peachAccent,
+      },
+      {
         icon: '🚽',
         title: 'Potty Pathway',
         description: 'Personalized toilet training plan based on your child\'s profile.',

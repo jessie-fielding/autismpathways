@@ -7,6 +7,8 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { COLORS, SPACING, FONT_SIZES, RADIUS } from '../../lib/theme';
+import { Ionicons } from '@expo/vector-icons';
+import ScreenHeader from '../../components/ScreenHeader';
 import { useIsPremium } from '../../hooks/useIsPremium';
 import { trackPathwayStep, logScreenView, useScreenTime } from '../../lib/analytics';
 import {
@@ -114,24 +116,12 @@ export default function Stage0GetOnList() {
 
   return (
     <View style={styles.container}>
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + SPACING.sm }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-          <Text style={styles.backArrow}>←</Text>
-        </TouchableOpacity>
-        <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle}>Get on the List Now</Text>
-          <Text style={styles.headerSub}>Under 13 — Stage 0</Text>
-        </View>
-        <TouchableOpacity onPress={() => router.push('/(tabs)/dashboard')} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
-          <Text style={styles.dashText}>🏠 Home</Text>
-        </TouchableOpacity>
-      </View>
+      <ScreenHeader title="Get on the List Now" backLabel="Back" onBack={() => router.back()} />
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Hero urgency card */}
         <View style={styles.heroCard}>
-          <Text style={styles.heroEmoji}>⏰</Text>
+          <Text style={styles.heroEyebrow}>Stage 0 · Under 13</Text>
           <Text style={styles.heroTitle}>The waitlist starts the day you apply.</Text>
           <Text style={styles.heroDesc}>
             In many states, families wait 10–15 years for adult DD services. If you apply when your child is 8, they may have services by 18. If you wait until 16, they may wait until their late 20s.
@@ -170,19 +160,18 @@ export default function Stage0GetOnList() {
               activeOpacity={0.8}
             >
               <View style={[styles.checkbox, isChecked && styles.checkboxDone]}>
-                {isChecked && <Text style={styles.checkmark}>✓</Text>}
+                {isChecked && <Ionicons name="checkmark" size={18} color={COLORS.white} />}
               </View>
               <View style={styles.checkContent}>
                 <View style={styles.checkTitleRow}>
-                  <Text style={styles.checkEmoji}>{item.emoji}</Text>
                   <Text style={[styles.checkTitle, isChecked && styles.checkTitleDone]}>{item.title}</Text>
-                  {locked && <Text style={styles.lockIcon}>🔒</Text>}
+                  {locked && <Ionicons name="lock-closed-outline" size={16} color={COLORS.textMid} />}
                 </View>
                 <Text style={styles.checkDesc}>{item.desc}</Text>
                 {/* Notification badge shown when the waiver-approved item is checked (premium) */}
                 {(item as any).triggersAdultNudge && isChecked && isPremium && (
                   <View style={styles.notifBadge}>
-                    <Text style={styles.notifBadgeText}>🔔 Adult waitlist reminder set for 3 months from now</Text>
+                    <Text style={styles.notifBadgeText}>Adult waitlist reminder set for 3 months from now</Text>
                   </View>
                 )}
               </View>
@@ -196,7 +185,7 @@ export default function Stage0GetOnList() {
           onPress={() => router.push('/transition/state-waivers' as any)}
           activeOpacity={0.85}
         >
-          <Text style={styles.stateBtnText}>🗺️  Find Waivers in Your State →</Text>
+          <Text style={styles.stateBtnText}>Find Waivers in Your State</Text>
         </TouchableOpacity>
 
         {/* ABLE account link */}
@@ -205,16 +194,16 @@ export default function Stage0GetOnList() {
           onPress={() => Linking.openURL('https://www.ablenrc.org/open-an-able-account/')}
           activeOpacity={0.85}
         >
-          <Text style={styles.ableTitle}>💰 What is an ABLE Account?</Text>
+          <Text style={styles.ableTitle}>What is an ABLE Account?</Text>
           <Text style={styles.ableDesc}>
             ABLE accounts allow families to save up to $18,000/year without affecting SSI or Medicaid eligibility. Interest grows tax-free. Open one at any age after diagnosis.
           </Text>
-          <Text style={styles.ableLink}>Learn more at ABLENRC.org →</Text>
+          <Text style={styles.ableLink}>Learn more at ABLENRC.org</Text>
         </TouchableOpacity>
 
         {/* Urgency states */}
         <View style={styles.urgencyCard}>
-          <Text style={styles.urgencyTitle}>⚠️  States with Critical Waitlists</Text>
+          <Text style={styles.urgencyTitle}>States with Critical Waitlists</Text>
           <Text style={styles.urgencyDesc}>These states have waitlists of 7–15+ years. Apply immediately:</Text>
           <View style={styles.urgencyStates}>
             {URGENCY_STATES.map((s) => (
@@ -243,119 +232,43 @@ export default function Stage0GetOnList() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.sm,
-    backgroundColor: COLORS.bg,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-  backBtn: { width: 36, alignItems: 'flex-start' },
-  backArrow: { fontSize: 22, color: COLORS.purple },
-  headerCenter: { flex: 1, alignItems: 'center' },
-  headerTitle: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: COLORS.text, textAlign: 'center' },
-  headerSub: { fontSize: FONT_SIZES.xs, color: '#4CAF82', fontWeight: '600', marginTop: 2 },
-  dashText: { fontSize: 11, color: 'rgba(255,255,255,0.85)', fontWeight: '600', textAlign: 'right' },
   scroll: { flex: 1 },
-  scrollContent: { padding: SPACING.md },
-  heroCard: {
-    backgroundColor: '#4CAF82',
-    borderRadius: RADIUS.lg,
-    padding: SPACING.lg,
-    marginBottom: SPACING.md,
-    alignItems: 'center',
-  },
-  heroEmoji: { fontSize: 36, marginBottom: SPACING.sm },
-  heroTitle: { fontSize: FONT_SIZES.lg, fontWeight: '800', color: '#fff', textAlign: 'center', marginBottom: SPACING.sm },
-  heroDesc: { fontSize: FONT_SIZES.sm, color: 'rgba(255,255,255,0.9)', textAlign: 'center', lineHeight: 20, marginBottom: SPACING.md },
-  heroStats: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
-  heroStat: { alignItems: 'center' },
-  heroStatNum: { fontSize: 28, fontWeight: '800', color: '#fff' },
-  heroStatLabel: { fontSize: 11, color: 'rgba(255,255,255,0.85)', textAlign: 'center', maxWidth: 90 },
-  heroStatDivider: { width: 1, height: 40, backgroundColor: 'rgba(255,255,255,0.3)' },
-  progressRow: { marginBottom: SPACING.md },
-  progressLabel: { fontSize: FONT_SIZES.sm, color: COLORS.textLight, marginBottom: 6 },
-  progressBar: { height: 6, backgroundColor: COLORS.border, borderRadius: 3, overflow: 'hidden' },
-  progressFill: { height: '100%', backgroundColor: '#4CAF82', borderRadius: 3 },
-  sectionTitle: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text, marginBottom: SPACING.sm },
-  checkItem: {
-    flexDirection: 'row',
-    backgroundColor: '#fff',
-    borderRadius: RADIUS.lg,
-    padding: SPACING.md,
-    marginBottom: SPACING.sm,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 1,
-  },
-  checkItemDone: { backgroundColor: '#F0FAF5', borderColor: '#4CAF82' },
-  checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: COLORS.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: SPACING.sm,
-    marginTop: 2,
-    flexShrink: 0,
-  },
-  checkboxDone: { backgroundColor: '#4CAF82', borderColor: '#4CAF82' },
-  checkmark: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  scrollContent: { paddingHorizontal: SPACING.xl, paddingTop: SPACING.lg },
+  heroCard: { backgroundColor: COLORS.mint, borderRadius: 20, padding: SPACING.xl, marginBottom: SPACING.lg },
+  heroTitle: { fontSize: 20, fontWeight: '800', color: COLORS.text, lineHeight: 26, marginBottom: SPACING.sm },
+  heroDesc: { fontSize: FONT_SIZES.md, color: COLORS.text, lineHeight: 22 },
+  heroStats: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.lg, marginTop: SPACING.lg },
+  heroStat: { alignItems: 'flex-start' },
+  heroStatNum: { fontSize: 26, fontWeight: '800', color: '#0A7A5A' },
+  heroStatLabel: { fontSize: FONT_SIZES.xs, color: COLORS.text, maxWidth: 120, lineHeight: 16 },
+  heroStatDivider: { width: 1, alignSelf: 'stretch', backgroundColor: 'rgba(0,0,0,0.12)' },
+  progressRow: { marginBottom: SPACING.lg },
+  progressLabel: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.textMid, marginBottom: 6 },
+  progressBar: { height: 8, backgroundColor: COLORS.border, borderRadius: 4, overflow: 'hidden' },
+  progressFill: { height: '100%', backgroundColor: '#0A7A5A', borderRadius: 4 },
+  sectionTitle: { fontSize: 17, fontWeight: '800', color: COLORS.text, marginTop: SPACING.sm, marginBottom: SPACING.md },
+  checkItem: { flexDirection: 'row', backgroundColor: COLORS.white, borderRadius: 20, padding: SPACING.lg, marginBottom: SPACING.sm, borderWidth: 1, borderColor: COLORS.border },
+  checkItemDone: { backgroundColor: COLORS.mint, borderColor: COLORS.mint },
+  checkbox: { width: 28, height: 28, borderRadius: 9, borderWidth: 2, borderColor: COLORS.textMid, backgroundColor: COLORS.white, alignItems: 'center', justifyContent: 'center', marginRight: SPACING.md, flexShrink: 0 },
+  checkboxDone: { backgroundColor: '#0A7A5A', borderColor: '#0A7A5A' },
   checkContent: { flex: 1 },
-  checkTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 3 },
-  checkEmoji: { fontSize: 16 },
-  checkTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.text, flex: 1 },
-  checkTitleDone: { color: COLORS.textLight, textDecorationLine: 'line-through' },
-  lockIcon: { fontSize: 14 },
-  checkDesc: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, lineHeight: 17 },
-  notifBadge: {
-    marginTop: 6,
-    backgroundColor: '#E8F5E9',
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    alignSelf: 'flex-start',
-  },
-  notifBadgeText: { fontSize: 11, color: '#2E7D32', fontWeight: '600' },
-  stateBtn: {
-    backgroundColor: COLORS.purple,
-    borderRadius: RADIUS.lg,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: SPACING.sm,
-    marginBottom: SPACING.md,
-  },
-  stateBtnText: { color: '#fff', fontSize: FONT_SIZES.md, fontWeight: '700' },
-  ableCard: {
-    backgroundColor: '#FFFBEB',
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    borderColor: '#F6D860',
-    padding: SPACING.md,
-    marginBottom: SPACING.md,
-  },
-  ableTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: '#92400E', marginBottom: 6 },
-  ableDesc: { fontSize: FONT_SIZES.sm, color: '#78350F', lineHeight: 19, marginBottom: 8 },
-  ableLink: { fontSize: FONT_SIZES.sm, color: COLORS.purple, fontWeight: '600' },
-  urgencyCard: {
-    backgroundColor: '#FDF0F0',
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    padding: SPACING.md,
-    marginBottom: SPACING.md,
-  },
-  urgencyTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: '#991B1B', marginBottom: 4 },
-  urgencyDesc: { fontSize: FONT_SIZES.sm, color: '#7F1D1D', marginBottom: SPACING.sm },
+  checkTitleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginBottom: 3 },
+  checkTitle: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text, flex: 1, lineHeight: 21 },
+  checkTitleDone: { color: COLORS.textMid, textDecorationLine: 'line-through' },
+  checkDesc: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, lineHeight: 19 },
+  notifBadge: { marginTop: 8, backgroundColor: COLORS.white, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, alignSelf: 'flex-start' },
+  notifBadgeText: { fontSize: 12, color: '#0A7A5A', fontWeight: '700' },
+  stateBtn: { minHeight: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.purpleDark, borderRadius: 16, paddingHorizontal: SPACING.lg, marginTop: SPACING.md, marginBottom: SPACING.lg },
+  stateBtnText: { color: COLORS.white, fontSize: FONT_SIZES.md, fontWeight: '700' },
+  ableCard: { backgroundColor: COLORS.yellow, borderRadius: 20, padding: SPACING.lg, marginBottom: SPACING.md },
+  ableTitle: { fontSize: FONT_SIZES.lg, fontWeight: '800', color: '#5C4712', marginBottom: 6 },
+  ableDesc: { fontSize: FONT_SIZES.base, color: '#5C4712', lineHeight: 21, marginBottom: SPACING.sm },
+  ableLink: { fontSize: FONT_SIZES.base, color: COLORS.purpleDark, fontWeight: '700' },
+  urgencyCard: { backgroundColor: COLORS.peach, borderRadius: 20, padding: SPACING.lg, marginBottom: SPACING.md },
+  urgencyTitle: { fontSize: FONT_SIZES.lg, fontWeight: '800', color: '#6B2F14', marginBottom: 4 },
+  urgencyDesc: { fontSize: FONT_SIZES.base, color: '#6B2F14', lineHeight: 21, marginBottom: SPACING.md },
   urgencyStates: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  urgencyBadge: { backgroundColor: '#FEE2E2', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4 },
-  urgencyBadgeText: { fontSize: 12, color: '#991B1B', fontWeight: '600' },
+  urgencyBadge: { backgroundColor: COLORS.white, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5 },
+  urgencyBadgeText: { fontSize: 12, color: '#9A4A1E', fontWeight: '700' },
+  heroEyebrow: { fontSize: FONT_SIZES.xs, fontWeight: '800', color: '#0A7A5A', marginBottom: 6 },
 });

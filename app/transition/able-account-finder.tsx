@@ -5,6 +5,8 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SPACING, FONT_SIZES, RADIUS, SHADOWS } from '../../lib/theme';
+import { Ionicons } from '@expo/vector-icons';
+import ScreenHeader from '../../components/ScreenHeader';
 import NearMeButton from '../../components/NearMeButton';
 import { useIsPremium } from '../../hooks/useIsPremium';
 
@@ -93,16 +95,8 @@ export default function AbleAccountFinder() {
 
   if (selected) {
     return (
-      <View style={[s.container, { paddingTop: insets.top }]}>
-        <View style={s.header}>
-          <TouchableOpacity onPress={() => setSelected(null)} style={s.backBtn}>
-            <Text style={s.backText}>← Back</Text>
-          </TouchableOpacity>
-          <Text style={s.headerTitle}>ABLE Account</Text>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/dashboard')}>
-            <Text style={s.homeBtn}>🏠</Text>
-          </TouchableOpacity>
-        </View>
+      <View style={s.container}>
+        <ScreenHeader title="ABLE Account" backLabel="Back" onBack={() => setSelected(null)} />
 
         <ScrollView contentContainerStyle={s.detailContent} showsVerticalScrollIndicator={false}>
           <View style={s.detailHero}>
@@ -113,39 +107,35 @@ export default function AbleAccountFinder() {
 
           <View style={s.statsGrid}>
             <View style={s.statCard}>
-              <Text style={s.statIcon}>💰</Text>
               <Text style={s.statLabel}>Annual Limit</Text>
               <Text style={s.statValue}>{selected.annualContributionLimit}</Text>
             </View>
             <View style={s.statCard}>
-              <Text style={s.statIcon}>🏦</Text>
               <Text style={s.statLabel}>Account Max</Text>
               <Text style={s.statValue}>{selected.accountMaximum}</Text>
             </View>
             <View style={s.statCard}>
-              <Text style={s.statIcon}>🚀</Text>
               <Text style={s.statLabel}>Min to Open</Text>
               <Text style={s.statValue}>{selected.minOpeningDeposit}</Text>
             </View>
             <View style={s.statCard}>
-              <Text style={s.statIcon}>📊</Text>
               <Text style={s.statLabel}>Monthly Fee</Text>
               <Text style={s.statValue}>{selected.fees}</Text>
             </View>
           </View>
 
           <View style={s.infoCard}>
-            <Text style={s.infoLabel}>📈 Investment Options</Text>
+            <Text style={s.infoLabel}>Investment Options</Text>
             <Text style={s.infoValue}>{selected.investmentOptions}</Text>
           </View>
 
           <View style={s.infoCard}>
-            <Text style={s.infoLabel}>📝 Notes</Text>
+            <Text style={s.infoLabel}>Notes</Text>
             <Text style={s.infoValue}>{selected.notes}</Text>
           </View>
 
           <View style={s.infoBox}>
-            <Text style={s.infoBoxTitle}>💡 What is an ABLE Account?</Text>
+            <Text style={s.infoBoxTitle}>What is an ABLE Account?</Text>
             <Text style={s.infoBoxText}>
               ABLE accounts let families save up to $18,000/year without affecting SSI or Medicaid eligibility. Interest grows tax-free. Anyone can contribute — family, friends, employers. Open at any age after diagnosis.
             </Text>
@@ -155,7 +145,7 @@ export default function AbleAccountFinder() {
             style={s.openBtn}
             onPress={() => Linking.openURL(selected.website)}
           >
-            <Text style={s.openBtnText}>Open Account at {selected.programName} →</Text>
+            <Text style={s.openBtnText}>Open Account at {selected.programName}</Text>
           </TouchableOpacity>
 
           {selected.phone && (
@@ -163,7 +153,7 @@ export default function AbleAccountFinder() {
               style={s.callBtn}
               onPress={() => Linking.openURL(`tel:${selected.phone}`)}
             >
-              <Text style={s.callBtnText}>📞 Call {selected.phone}</Text>
+              <Text style={s.callBtnText}>Call {selected.phone}</Text>
             </TouchableOpacity>
           )}
 
@@ -171,7 +161,7 @@ export default function AbleAccountFinder() {
             style={s.ablenrcBtn}
             onPress={() => Linking.openURL('https://www.ablenrc.org')}
           >
-            <Text style={s.ablenrcBtnText}>Compare All State Plans at ABLENRC.org →</Text>
+            <Text style={s.ablenrcBtnText}>Compare All State Plans at ABLENRC.org</Text>
           </TouchableOpacity>
         </ScrollView>
       </View>
@@ -179,21 +169,13 @@ export default function AbleAccountFinder() {
   }
 
   return (
-    <View style={[s.container, { paddingTop: insets.top }]}>
-      <View style={s.header}>
-        <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Text style={s.backText}>← Back</Text>
-        </TouchableOpacity>
-        <Text style={s.headerTitle}>ABLE Account Finder</Text>
-        <TouchableOpacity onPress={() => router.push('/(tabs)/dashboard')}>
-          <Text style={s.homeBtn}>🏠</Text>
-        </TouchableOpacity>
-      </View>
+    <View style={s.container}>
+      <ScreenHeader title="ABLE Account Finder" backLabel="Back" onBack={() => router.back()} />
 
       {/* Premium gate */}
       {!isPremium && (
         <View style={s.premiumBanner}>
-          <Text style={s.premiumIcon}>⭐</Text>
+          <Ionicons name="star-outline" size={20} color="#7A6020" />
           <View style={{ flex: 1 }}>
             <Text style={s.premiumTitle}>Premium Feature</Text>
             <Text style={s.premiumSub}>Upgrade to access all 50 state ABLE programs with detailed account info.</Text>
@@ -202,7 +184,7 @@ export default function AbleAccountFinder() {
       )}
 
       <View style={s.heroBanner}>
-        <Text style={s.heroTitle}>💰 ABLE Account Finder</Text>
+        <Text style={s.heroTitle}>ABLE Account Finder</Text>
         <Text style={s.heroSub}>Save up to $18,000/year without affecting SSI or Medicaid. Find your state's program.</Text>
       </View>
 
@@ -219,7 +201,7 @@ export default function AbleAccountFinder() {
         <TextInput
           style={s.searchInput}
           placeholder="Search your state..."
-          placeholderTextColor={COLORS.textLight}
+          placeholderTextColor={COLORS.textMid}
           value={search}
           onChangeText={setSearch}
           autoCorrect={false}
@@ -268,117 +250,68 @@ export default function AbleAccountFinder() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  header: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm,
-    borderBottomWidth: 1, borderBottomColor: COLORS.border,
-    backgroundColor: COLORS.white,
-  },
-  backBtn: { padding: 4 },
-  backText: { fontSize: FONT_SIZES.sm, color: COLORS.purple, fontWeight: '600' },
-  headerTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
-  homeBtn: { fontSize: 20 },
 
-  premiumBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
-    backgroundColor: '#FFF8E7', borderBottomWidth: 1, borderBottomColor: '#F5D87A',
-    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm,
-  },
-  premiumIcon: { fontSize: 20 },
-  premiumTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: '#92400E' },
-  premiumSub: { fontSize: FONT_SIZES.xs, color: '#92400E' },
+  premiumBanner: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, backgroundColor: COLORS.yellow, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md },
+  premiumTitle: { fontSize: FONT_SIZES.base, fontWeight: '800', color: '#5C4712' },
+  premiumSub: { fontSize: FONT_SIZES.sm, color: '#5C4712', lineHeight: 18 },
 
-  heroBanner: {
-    backgroundColor: COLORS.purple, padding: SPACING.lg,
-  },
-  heroTitle: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: '#fff', marginBottom: 4 },
-  heroSub: { fontSize: FONT_SIZES.sm, color: 'rgba(255,255,255,0.85)' },
+  heroBanner: { backgroundColor: COLORS.yellow, marginHorizontal: SPACING.xl, marginTop: SPACING.lg, borderRadius: 20, padding: SPACING.lg },
+  heroTitle: { fontSize: 20, fontWeight: '800', color: COLORS.text, marginBottom: 4 },
+  heroSub: { fontSize: FONT_SIZES.base, color: COLORS.text, lineHeight: 21 },
 
-  nearMeRow: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACING.md,
-    paddingHorizontal: SPACING.lg, paddingTop: SPACING.md, paddingBottom: 4,
-  },
-  orText: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, fontStyle: 'italic' },
+  nearMeRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, paddingBottom: SPACING.sm },
+  orText: { fontSize: FONT_SIZES.sm, color: COLORS.textMid },
 
-  searchRow: {
-    paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm,
-  },
-  searchInput: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.md, borderWidth: 1,
-    borderColor: COLORS.border, paddingHorizontal: SPACING.md, paddingVertical: 10,
-    fontSize: FONT_SIZES.sm, color: COLORS.text,
-  },
+  searchRow: { paddingHorizontal: SPACING.xl, paddingBottom: SPACING.md },
+  searchInput: { minHeight: 48, backgroundColor: COLORS.white, borderRadius: 14, borderWidth: 1.5, borderColor: COLORS.border, paddingHorizontal: SPACING.md, fontSize: FONT_SIZES.md, color: COLORS.text },
 
-  listContent: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xl },
+  listContent: { paddingHorizontal: SPACING.xl, paddingBottom: SPACING.xl },
   stateCard: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
+    backgroundColor: COLORS.white, borderRadius: 20, padding: SPACING.lg,
     marginBottom: SPACING.sm, borderWidth: 1, borderColor: COLORS.border,
-    ...SHADOWS.sm,
   },
   stateCardLeft: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, flex: 1 },
   codeChip: {
     width: 40, height: 40, borderRadius: RADIUS.md,
     backgroundColor: COLORS.lavender, alignItems: 'center', justifyContent: 'center',
   },
-  codeText: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.purple },
-  stateName: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.text },
-  programName: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, marginTop: 2 },
+  codeText: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.purpleDark },
+  stateName: { fontSize: FONT_SIZES.md, fontWeight: '600', color: COLORS.text },
+  programName: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, marginTop: 2 },
   stateCardRight: { alignItems: 'flex-end' },
   limitText: { fontSize: FONT_SIZES.xs, fontWeight: '600', color: COLORS.successText },
-  feeText: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, marginTop: 2 },
+  feeText: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, marginTop: 2 },
 
   disclaimer: { paddingVertical: SPACING.lg },
-  disclaimerText: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, textAlign: 'center', lineHeight: 18 },
+  disclaimerText: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, textAlign: 'center', lineHeight: 19 },
 
   // Detail view
-  detailContent: { padding: SPACING.lg, gap: SPACING.md },
-  detailHero: {
-    backgroundColor: COLORS.purple, borderRadius: RADIUS.lg, padding: SPACING.lg, alignItems: 'center',
-  },
-  detailState: { fontSize: FONT_SIZES.xxl, fontWeight: '800', color: '#fff' },
-  detailProgram: { fontSize: FONT_SIZES.base, fontWeight: '700', color: 'rgba(255,255,255,0.95)', marginTop: 4, textAlign: 'center' },
-  detailAdmin: { fontSize: FONT_SIZES.xs, color: 'rgba(255,255,255,0.75)', marginTop: 4, textAlign: 'center' },
+  detailContent: { padding: SPACING.xl, gap: SPACING.md },
+  detailHero: { backgroundColor: COLORS.yellow, borderRadius: 20, padding: SPACING.xl, alignItems: 'flex-start' },
+  detailState: { fontSize: FONT_SIZES.xxl, fontWeight: '800', color: COLORS.text },
+  detailProgram: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.textMid, marginTop: 4 },
+  detailAdmin: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, marginTop: 4 },
 
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
-  statCard: {
-    flex: 1, minWidth: '45%', backgroundColor: COLORS.white, borderRadius: RADIUS.lg,
-    padding: SPACING.md, alignItems: 'center', borderWidth: 1, borderColor: COLORS.border,
-    ...SHADOWS.sm,
-  },
-  statIcon: { fontSize: 20, marginBottom: 4 },
-  statLabel: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, marginBottom: 2 },
-  statValue: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.text, textAlign: 'center' },
+  statCard: { flexGrow: 1, flexBasis: '45%', backgroundColor: COLORS.white, borderRadius: 16, padding: SPACING.md, borderWidth: 1, borderColor: COLORS.border },
+  statLabel: { fontSize: FONT_SIZES.sm, color: COLORS.textMid },
+  statValue: { fontSize: FONT_SIZES.lg, fontWeight: '800', color: COLORS.text, marginTop: 2 },
 
-  infoCard: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
-    borderWidth: 1, borderColor: COLORS.border, ...SHADOWS.sm,
-  },
-  infoLabel: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.textMid, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
-  infoValue: { fontSize: FONT_SIZES.sm, color: COLORS.text, lineHeight: 20 },
+  infoCard: { backgroundColor: COLORS.white, borderRadius: 20, padding: SPACING.lg, borderWidth: 1, borderColor: COLORS.border },
+  infoLabel: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.textMid, marginBottom: 6 },
+  infoValue: { fontSize: FONT_SIZES.md, color: COLORS.text, lineHeight: 22 },
 
-  infoBox: {
-    backgroundColor: '#FFFBEB', borderRadius: RADIUS.lg, padding: SPACING.md,
-    borderWidth: 1, borderColor: '#FDE68A',
-  },
-  infoBoxTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: '#92400E', marginBottom: 6 },
-  infoBoxText: { fontSize: FONT_SIZES.sm, color: '#78350F', lineHeight: 20 },
+  infoBox: { backgroundColor: COLORS.yellow, borderRadius: 20, padding: SPACING.lg },
+  infoBoxTitle: { fontSize: FONT_SIZES.lg, fontWeight: '800', color: '#5C4712', marginBottom: 6 },
+  infoBoxText: { fontSize: FONT_SIZES.base, color: '#5C4712', lineHeight: 21 },
 
-  openBtn: {
-    backgroundColor: COLORS.purple, borderRadius: RADIUS.lg, padding: SPACING.md,
-    alignItems: 'center',
-  },
-  openBtnText: { fontSize: FONT_SIZES.base, fontWeight: '700', color: '#fff' },
+  openBtn: { minHeight: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.purpleDark, borderRadius: 16, paddingHorizontal: SPACING.lg },
+  openBtnText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.white, textAlign: 'center' },
 
-  callBtn: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
-    alignItems: 'center', borderWidth: 1.5, borderColor: COLORS.purple,
-  },
-  callBtnText: { fontSize: FONT_SIZES.base, fontWeight: '600', color: COLORS.purple },
+  callBtn: { minHeight: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.white, borderRadius: 16, borderWidth: 1.5, borderColor: COLORS.purpleDark, paddingHorizontal: SPACING.lg },
+  callBtnText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.purpleDark, textAlign: 'center' },
 
-  ablenrcBtn: {
-    backgroundColor: COLORS.lavender, borderRadius: RADIUS.lg, padding: SPACING.md,
-    alignItems: 'center',
-  },
-  ablenrcBtnText: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.purple },
+  ablenrcBtn: { minHeight: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.white, borderRadius: 16, borderWidth: 1.5, borderColor: COLORS.purpleDark, paddingHorizontal: SPACING.lg },
+  ablenrcBtnText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.purpleDark, textAlign: 'center' },
 });

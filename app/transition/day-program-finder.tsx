@@ -5,6 +5,8 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SPACING, FONT_SIZES, RADIUS, SHADOWS } from '../../lib/theme';
+import { Ionicons } from '@expo/vector-icons';
+import ScreenHeader from '../../components/ScreenHeader';
 import NearMeButton from '../../components/NearMeButton';
 import { useIsPremium } from '../../hooks/useIsPremium';
 
@@ -111,16 +113,8 @@ export default function DayProgramFinder() {
   if (selected) {
     const wCfg = WAITLIST_CONFIG[selected.waitlist];
     return (
-      <View style={[s.container, { paddingTop: insets.top }]}>
-        <View style={s.header}>
-          <TouchableOpacity onPress={() => setSelected(null)} style={s.backBtn}>
-            <Text style={s.backText}>← Back</Text>
-          </TouchableOpacity>
-          <Text style={s.headerTitle}>Day Program</Text>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/dashboard')}>
-            <Text style={s.homeBtn}>🏠</Text>
-          </TouchableOpacity>
-        </View>
+      <View style={s.container}>
+        <ScreenHeader title="Day Program" backLabel="Back" onBack={() => setSelected(null)} />
 
         <ScrollView contentContainerStyle={s.detailContent} showsVerticalScrollIndicator={false}>
           <View style={s.detailHero}>
@@ -136,29 +130,29 @@ export default function DayProgramFinder() {
           <View style={s.servicesGrid}>
             {selected.services.map((svc) => (
               <View key={svc} style={s.serviceChip}>
-                <Text style={s.serviceChipText}>{SERVICE_ICONS[svc] ?? '✅'} {svc}</Text>
+                <Text style={s.serviceChipText}>{svc}</Text>
               </View>
             ))}
           </View>
 
           <View style={s.infoCard}>
-            <Text style={s.infoLabel}>👤 Ages Served</Text>
+            <Text style={s.infoLabel}>Ages Served</Text>
             <Text style={s.infoValue}>{selected.ages}</Text>
           </View>
 
           <View style={s.tipCard}>
-            <Text style={s.tipLabel}>💡 How to Apply</Text>
+            <Text style={s.tipLabel}>How to Apply</Text>
             <Text style={s.tipValue}>{selected.notes}</Text>
           </View>
 
           {selected.phone && (
             <TouchableOpacity style={s.callBtn} onPress={() => Linking.openURL(`tel:${selected.phone}`)}>
-              <Text style={s.callBtnText}>📞 Call {selected.phone}</Text>
+              <Text style={s.callBtnText}>Call {selected.phone}</Text>
             </TouchableOpacity>
           )}
           {selected.website && (
             <TouchableOpacity style={s.webBtn} onPress={() => Linking.openURL(selected.website!)}>
-              <Text style={s.webBtnText}>Visit Website →</Text>
+              <Text style={s.webBtnText}>Visit Website</Text>
             </TouchableOpacity>
           )}
         </ScrollView>
@@ -167,20 +161,12 @@ export default function DayProgramFinder() {
   }
 
   return (
-    <View style={[s.container, { paddingTop: insets.top }]}>
-      <View style={s.header}>
-        <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Text style={s.backText}>← Back</Text>
-        </TouchableOpacity>
-        <Text style={s.headerTitle}>Day Program Finder</Text>
-        <TouchableOpacity onPress={() => router.push('/(tabs)/dashboard')}>
-          <Text style={s.homeBtn}>🏠</Text>
-        </TouchableOpacity>
-      </View>
+    <View style={s.container}>
+      <ScreenHeader title="Day Program Finder" backLabel="Back" onBack={() => router.back()} />
 
       {!isPremium && (
         <View style={s.premiumBanner}>
-          <Text style={s.premiumIcon}>⭐</Text>
+          <Ionicons name="star-outline" size={20} color="#7A6020" />
           <View style={{ flex: 1 }}>
             <Text style={s.premiumTitle}>Premium Feature</Text>
             <Text style={s.premiumSub}>Upgrade to access the full day program directory with waitlist status and application tips.</Text>
@@ -189,7 +175,7 @@ export default function DayProgramFinder() {
       )}
 
       <View style={s.heroBanner}>
-        <Text style={s.heroTitle}>🏢 Adult Day Program Finder</Text>
+        <Text style={s.heroTitle}>Adult Day Program Finder</Text>
         <Text style={s.heroSub}>Find structured day programs for adults 18+ with autism and developmental disabilities by state.</Text>
       </View>
 
@@ -202,7 +188,7 @@ export default function DayProgramFinder() {
         <TextInput
           style={s.searchInput}
           placeholder="Search by state, city, or program name..."
-          placeholderTextColor={COLORS.textLight}
+          placeholderTextColor={COLORS.textMid}
           value={search}
           onChangeText={setSearch}
           autoCorrect={false}
@@ -212,7 +198,6 @@ export default function DayProgramFinder() {
       <ScrollView contentContainerStyle={s.listContent} showsVerticalScrollIndicator={false}>
         {filtered.length === 0 && (
           <View style={s.emptyCard}>
-            <Text style={s.emptyEmoji}>🔍</Text>
             <Text style={s.emptyTitle}>No programs found</Text>
             <Text style={s.emptyText}>Try a different state or contact your state's DD agency directly.</Text>
           </View>
@@ -238,11 +223,11 @@ export default function DayProgramFinder() {
               <View style={s.serviceRow}>
                 {program.services.slice(0, 3).map((svc) => (
                   <View key={svc} style={s.svcChip}>
-                    <Text style={s.svcChipText}>{SERVICE_ICONS[svc] ?? '✅'} {svc}</Text>
+                    <Text style={s.svcChipText}>{svc}</Text>
                   </View>
                 ))}
               </View>
-              <Text style={s.fundingText}>💰 {program.fundingSource}</Text>
+              <Text style={s.fundingText}>{program.fundingSource}</Text>
             </TouchableOpacity>
           );
         })}
@@ -258,105 +243,70 @@ export default function DayProgramFinder() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  header: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm,
-    borderBottomWidth: 1, borderBottomColor: COLORS.border, backgroundColor: COLORS.white,
-  },
-  backBtn: { padding: 4 },
-  backText: { fontSize: FONT_SIZES.sm, color: COLORS.purple, fontWeight: '600' },
-  headerTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
-  homeBtn: { fontSize: 20 },
 
-  premiumBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
-    backgroundColor: '#FFF8E7', borderBottomWidth: 1, borderBottomColor: '#F5D87A',
-    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm,
-  },
-  premiumIcon: { fontSize: 20 },
-  premiumTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: '#92400E' },
-  premiumSub: { fontSize: FONT_SIZES.xs, color: '#92400E' },
+  premiumBanner: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, backgroundColor: COLORS.yellow, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md },
+  premiumTitle: { fontSize: FONT_SIZES.base, fontWeight: '800', color: '#5C4712' },
+  premiumSub: { fontSize: FONT_SIZES.sm, color: '#5C4712', lineHeight: 18 },
 
-  heroBanner: { backgroundColor: '#2D6A4F', padding: SPACING.lg },
-  heroTitle: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: '#fff', marginBottom: 4 },
-  heroSub: { fontSize: FONT_SIZES.sm, color: 'rgba(255,255,255,0.85)' },
+  heroBanner: { backgroundColor: COLORS.mint, marginHorizontal: SPACING.xl, marginTop: SPACING.lg, borderRadius: 20, padding: SPACING.lg },
+  heroTitle: { fontSize: 20, fontWeight: '800', color: COLORS.text, marginBottom: 4 },
+  heroSub: { fontSize: FONT_SIZES.base, color: COLORS.text, lineHeight: 21 },
 
-  nearMeRow: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACING.md,
-    paddingHorizontal: SPACING.lg, paddingTop: SPACING.md, paddingBottom: 4,
-  },
-  orText: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, fontStyle: 'italic' },
+  nearMeRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, paddingBottom: SPACING.sm },
+  orText: { fontSize: FONT_SIZES.sm, color: COLORS.textMid },
 
-  searchRow: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm },
-  searchInput: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.md, borderWidth: 1,
-    borderColor: COLORS.border, paddingHorizontal: SPACING.md, paddingVertical: 10,
-    fontSize: FONT_SIZES.sm, color: COLORS.text,
-  },
+  searchRow: { paddingHorizontal: SPACING.xl, paddingBottom: SPACING.md },
+  searchInput: { minHeight: 48, backgroundColor: COLORS.white, borderRadius: 14, borderWidth: 1.5, borderColor: COLORS.border, paddingHorizontal: SPACING.md, fontSize: FONT_SIZES.md, color: COLORS.text },
 
-  listContent: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xl },
+  listContent: { paddingHorizontal: SPACING.xl, paddingBottom: SPACING.xl },
   programCard: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
-    marginBottom: SPACING.sm, borderWidth: 1, borderColor: COLORS.border, ...SHADOWS.sm,
+    backgroundColor: COLORS.white, borderRadius: 20, padding: SPACING.lg,
+    marginBottom: SPACING.sm, borderWidth: 1, borderColor: COLORS.border,
   },
   programCardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACING.sm, marginBottom: SPACING.sm },
-  programName: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.text, flex: 1 },
-  programCity: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, marginTop: 2 },
+  programName: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text, flex: 1 },
+  programCity: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, marginTop: 2 },
   waitlistPill: { borderRadius: RADIUS.pill, paddingHorizontal: SPACING.sm, paddingVertical: 3 },
   waitlistPillText: { fontSize: FONT_SIZES.xs, fontWeight: '700' },
   serviceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
   svcChip: { backgroundColor: '#F0FDF4', borderRadius: RADIUS.pill, paddingHorizontal: 8, paddingVertical: 3 },
   svcChipText: { fontSize: 11, color: '#2D6A4F', fontWeight: '500' },
-  fundingText: { fontSize: FONT_SIZES.xs, color: COLORS.textLight },
+  fundingText: { fontSize: FONT_SIZES.xs, color: COLORS.textMid },
 
-  emptyCard: { alignItems: 'center', paddingVertical: SPACING.xl },
-  emptyEmoji: { fontSize: 40, marginBottom: SPACING.sm },
-  emptyTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
-  emptyText: { fontSize: FONT_SIZES.sm, color: COLORS.textLight, textAlign: 'center', marginTop: 4 },
+  emptyCard: { alignItems: 'center', backgroundColor: COLORS.white, borderRadius: 20, borderWidth: 1, borderColor: COLORS.border, padding: SPACING.xl },
+  emptyTitle: { fontSize: 17, fontWeight: '800', color: COLORS.text },
+  emptyText: { fontSize: FONT_SIZES.base, color: COLORS.textMid, textAlign: 'center', marginTop: 4, lineHeight: 21 },
 
   disclaimer: { paddingVertical: SPACING.lg },
-  disclaimerText: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, textAlign: 'center', lineHeight: 18 },
+  disclaimerText: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, textAlign: 'center', lineHeight: 19 },
 
   // Detail
-  detailContent: { padding: SPACING.lg, gap: SPACING.md },
-  detailHero: {
-    backgroundColor: '#2D6A4F', borderRadius: RADIUS.lg, padding: SPACING.lg, alignItems: 'center',
-  },
+  detailContent: { padding: SPACING.xl, gap: SPACING.md },
+  detailHero: { backgroundColor: COLORS.mint, borderRadius: 20, padding: SPACING.xl, alignItems: 'flex-start' },
   waitlistBadge: { borderRadius: RADIUS.pill, paddingHorizontal: SPACING.md, paddingVertical: 4, marginBottom: 8 },
   waitlistBadgeText: { fontSize: FONT_SIZES.sm, fontWeight: '700' },
-  detailName: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: '#fff', textAlign: 'center' },
-  detailCity: { fontSize: FONT_SIZES.sm, color: 'rgba(255,255,255,0.8)', marginTop: 4 },
-  detailFunding: { fontSize: FONT_SIZES.xs, color: 'rgba(255,255,255,0.7)', marginTop: 4 },
+  detailName: { fontSize: 20, fontWeight: '800', color: COLORS.text, lineHeight: 26 },
+  detailCity: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, marginTop: 4 },
+  detailFunding: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, marginTop: 4 },
 
-  sectionTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
+  sectionTitle: { fontSize: 17, fontWeight: '800', color: COLORS.text },
   servicesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   serviceChip: {
     backgroundColor: '#F0FDF4', borderRadius: RADIUS.pill, paddingHorizontal: SPACING.sm, paddingVertical: 6,
   },
   serviceChipText: { fontSize: FONT_SIZES.xs, color: '#2D6A4F', fontWeight: '600' },
 
-  infoCard: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
-    borderWidth: 1, borderColor: COLORS.border, ...SHADOWS.sm,
-  },
-  infoLabel: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.textMid, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
-  infoValue: { fontSize: FONT_SIZES.sm, color: COLORS.text, lineHeight: 20 },
+  infoCard: { backgroundColor: COLORS.white, borderRadius: 20, padding: SPACING.lg, borderWidth: 1, borderColor: COLORS.border },
+  infoLabel: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.textMid, marginBottom: 6 },
+  infoValue: { fontSize: FONT_SIZES.md, color: COLORS.text, lineHeight: 22 },
 
-  tipCard: {
-    backgroundColor: '#FFFBEB', borderRadius: RADIUS.lg, padding: SPACING.md,
-    borderWidth: 1, borderColor: '#FDE68A',
-  },
-  tipLabel: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: '#92400E', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
-  tipValue: { fontSize: FONT_SIZES.sm, color: '#78350F', lineHeight: 20 },
+  tipCard: { backgroundColor: COLORS.yellow, borderRadius: 20, padding: SPACING.lg },
+  tipLabel: { fontSize: FONT_SIZES.sm, fontWeight: '800', color: '#5C4712', marginBottom: 6 },
+  tipValue: { fontSize: FONT_SIZES.md, color: '#5C4712', lineHeight: 22 },
 
-  callBtn: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
-    alignItems: 'center', borderWidth: 1.5, borderColor: '#2D6A4F',
-  },
-  callBtnText: { fontSize: FONT_SIZES.base, fontWeight: '600', color: '#2D6A4F' },
+  callBtn: { minHeight: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.white, borderRadius: 16, borderWidth: 1.5, borderColor: COLORS.purpleDark, paddingHorizontal: SPACING.lg },
+  callBtnText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.purpleDark, textAlign: 'center' },
 
-  webBtn: {
-    backgroundColor: '#2D6A4F', borderRadius: RADIUS.lg, padding: SPACING.md, alignItems: 'center',
-  },
-  webBtnText: { fontSize: FONT_SIZES.base, fontWeight: '700', color: '#fff' },
+  webBtn: { minHeight: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.purpleDark, borderRadius: 16, paddingHorizontal: SPACING.lg },
+  webBtnText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.white, textAlign: 'center' },
 });

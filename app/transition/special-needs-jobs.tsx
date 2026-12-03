@@ -5,6 +5,8 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SPACING, FONT_SIZES, RADIUS, SHADOWS } from '../../lib/theme';
+import { Ionicons } from '@expo/vector-icons';
+import ScreenHeader from '../../components/ScreenHeader';
 import NearMeButton from '../../components/NearMeButton';
 import { useIsPremium } from '../../hooks/useIsPremium';
 
@@ -87,37 +89,29 @@ export default function SpecialNeedsJobs() {
   if (selected) {
     const tCfg = TYPE_CONFIG[selected.type];
     return (
-      <View style={[s.container, { paddingTop: insets.top }]}>
-        <View style={s.header}>
-          <TouchableOpacity onPress={() => setSelected(null)} style={s.backBtn}>
-            <Text style={s.backText}>← Back</Text>
-          </TouchableOpacity>
-          <Text style={s.headerTitle}>Job Resource</Text>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/dashboard')}>
-            <Text style={s.homeBtn}>🏠</Text>
-          </TouchableOpacity>
-        </View>
+      <View style={s.container}>
+        <ScreenHeader title="Job Resource" backLabel="Back" onBack={() => setSelected(null)} />
         <ScrollView contentContainerStyle={s.detailContent} showsVerticalScrollIndicator={false}>
           <View style={s.detailHero}>
             <View style={[s.typeBadge, { backgroundColor: tCfg.bg }]}>
-              <Text style={[s.typeBadgeText, { color: tCfg.text }]}>{tCfg.icon} {tCfg.label}</Text>
+              <Text style={[s.typeBadgeText, { color: tCfg.text }]}>{tCfg.label}</Text>
             </View>
             <Text style={s.detailName}>{selected.name}</Text>
             <Text style={s.detailState}>{selected.state}</Text>
           </View>
 
           <View style={s.infoCard}>
-            <Text style={s.infoLabel}>📝 About</Text>
+            <Text style={s.infoLabel}>About</Text>
             <Text style={s.infoValue}>{selected.description}</Text>
           </View>
 
           <View style={s.infoCard}>
-            <Text style={s.infoLabel}>👤 Ages Served</Text>
+            <Text style={s.infoLabel}>Ages Served</Text>
             <Text style={s.infoValue}>{selected.agesServed}</Text>
           </View>
 
           <View style={s.tipCard}>
-            <Text style={s.tipLabel}>🚀 How to Access</Text>
+            <Text style={s.tipLabel}>How to Access</Text>
             <Text style={s.tipValue}>{selected.howToAccess}</Text>
           </View>
 
@@ -131,11 +125,11 @@ export default function SpecialNeedsJobs() {
 
           {selected.phone && (
             <TouchableOpacity style={s.callBtn} onPress={() => Linking.openURL(`tel:${selected.phone}`)}>
-              <Text style={s.callBtnText}>📞 Call {selected.phone}</Text>
+              <Text style={s.callBtnText}>Call {selected.phone}</Text>
             </TouchableOpacity>
           )}
           <TouchableOpacity style={s.webBtn} onPress={() => Linking.openURL(selected.website)}>
-            <Text style={s.webBtnText}>Visit Website →</Text>
+            <Text style={s.webBtnText}>Visit Website</Text>
           </TouchableOpacity>
         </ScrollView>
       </View>
@@ -143,20 +137,12 @@ export default function SpecialNeedsJobs() {
   }
 
   return (
-    <View style={[s.container, { paddingTop: insets.top }]}>
-      <View style={s.header}>
-        <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Text style={s.backText}>← Back</Text>
-        </TouchableOpacity>
-        <Text style={s.headerTitle}>Special Needs Jobs</Text>
-        <TouchableOpacity onPress={() => router.push('/(tabs)/dashboard')}>
-          <Text style={s.homeBtn}>🏠</Text>
-        </TouchableOpacity>
-      </View>
+    <View style={s.container}>
+      <ScreenHeader title="Special Needs Jobs" backLabel="Back" onBack={() => router.back()} />
 
       {!isPremium && (
         <View style={s.premiumBanner}>
-          <Text style={s.premiumIcon}>⭐</Text>
+          <Ionicons name="star-outline" size={20} color="#7A6020" />
           <View style={{ flex: 1 }}>
             <Text style={s.premiumTitle}>Premium Feature</Text>
             <Text style={s.premiumSub}>Upgrade to access all employment resources and supported employment programs by state.</Text>
@@ -165,7 +151,7 @@ export default function SpecialNeedsJobs() {
       )}
 
       <View style={s.heroBanner}>
-        <Text style={s.heroTitle}>💼 Employment Resources</Text>
+        <Text style={s.heroTitle}>Employment Resources</Text>
         <Text style={s.heroSub}>Find supported employment programs, job boards, and employer programs for adults with autism and disabilities.</Text>
       </View>
 
@@ -178,7 +164,7 @@ export default function SpecialNeedsJobs() {
         <TextInput
           style={s.searchInput}
           placeholder="Search by state, program type, or keyword..."
-          placeholderTextColor={COLORS.textLight}
+          placeholderTextColor={COLORS.textMid}
           value={search}
           onChangeText={setSearch}
           autoCorrect={false}
@@ -188,7 +174,7 @@ export default function SpecialNeedsJobs() {
       <ScrollView contentContainerStyle={s.listContent} showsVerticalScrollIndicator={false}>
         {/* National resources always first */}
         {!search && (
-          <Text style={s.sectionHeader}>🌍 Available in All States</Text>
+          <Text style={s.sectionHeader}>Available in All States</Text>
         )}
         {filtered.map((resource) => {
           const tCfg = TYPE_CONFIG[resource.type];
@@ -196,7 +182,7 @@ export default function SpecialNeedsJobs() {
             <TouchableOpacity key={resource.id} style={s.resourceCard} onPress={() => setSelected(resource)} activeOpacity={0.8}>
               <View style={s.resourceCardTop}>
                 <View style={[s.typePill, { backgroundColor: tCfg.bg }]}>
-                  <Text style={[s.typePillText, { color: tCfg.text }]}>{tCfg.icon} {tCfg.label}</Text>
+                  <Text style={[s.typePillText, { color: tCfg.text }]}>{tCfg.label}</Text>
                 </View>
                 <Text style={s.stateTag}>{resource.state}</Text>
               </View>
@@ -218,99 +204,62 @@ export default function SpecialNeedsJobs() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  header: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm,
-    borderBottomWidth: 1, borderBottomColor: COLORS.border, backgroundColor: COLORS.white,
-  },
-  backBtn: { padding: 4 },
-  backText: { fontSize: FONT_SIZES.sm, color: COLORS.purple, fontWeight: '600' },
-  headerTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
-  homeBtn: { fontSize: 20 },
 
-  premiumBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
-    backgroundColor: '#FFF8E7', borderBottomWidth: 1, borderBottomColor: '#F5D87A',
-    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm,
-  },
-  premiumIcon: { fontSize: 20 },
-  premiumTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: '#92400E' },
-  premiumSub: { fontSize: FONT_SIZES.xs, color: '#92400E' },
+  premiumBanner: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, backgroundColor: COLORS.yellow, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md },
+  premiumTitle: { fontSize: FONT_SIZES.base, fontWeight: '800', color: '#5C4712' },
+  premiumSub: { fontSize: FONT_SIZES.sm, color: '#5C4712', lineHeight: 18 },
 
-  heroBanner: { backgroundColor: '#1E3A5F', padding: SPACING.lg },
-  heroTitle: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: '#fff', marginBottom: 4 },
-  heroSub: { fontSize: FONT_SIZES.sm, color: 'rgba(255,255,255,0.85)' },
+  heroBanner: { backgroundColor: COLORS.mint, marginHorizontal: SPACING.xl, marginTop: SPACING.lg, borderRadius: 20, padding: SPACING.lg },
+  heroTitle: { fontSize: 20, fontWeight: '800', color: COLORS.text, marginBottom: 4 },
+  heroSub: { fontSize: FONT_SIZES.base, color: COLORS.text, lineHeight: 21 },
 
-  nearMeRow: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACING.md,
-    paddingHorizontal: SPACING.lg, paddingTop: SPACING.md, paddingBottom: 4,
-  },
-  orText: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, fontStyle: 'italic' },
+  nearMeRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, paddingBottom: SPACING.sm },
+  orText: { fontSize: FONT_SIZES.sm, color: COLORS.textMid },
 
-  searchRow: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm },
-  searchInput: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.md, borderWidth: 1,
-    borderColor: COLORS.border, paddingHorizontal: SPACING.md, paddingVertical: 10,
-    fontSize: FONT_SIZES.sm, color: COLORS.text,
-  },
+  searchRow: { paddingHorizontal: SPACING.xl, paddingBottom: SPACING.md },
+  searchInput: { minHeight: 48, backgroundColor: COLORS.white, borderRadius: 14, borderWidth: 1.5, borderColor: COLORS.border, paddingHorizontal: SPACING.md, fontSize: FONT_SIZES.md, color: COLORS.text },
 
-  sectionHeader: {
-    fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.textMid,
-    marginBottom: SPACING.sm, marginTop: 4,
-  },
+  sectionHeader: { fontSize: 17, fontWeight: '800', color: COLORS.text, marginTop: SPACING.md, marginBottom: SPACING.sm },
 
-  listContent: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xl },
+  listContent: { paddingHorizontal: SPACING.xl, paddingBottom: SPACING.xl },
   resourceCard: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
-    marginBottom: SPACING.sm, borderWidth: 1, borderColor: COLORS.border, ...SHADOWS.sm,
+    backgroundColor: COLORS.white, borderRadius: 20, padding: SPACING.lg,
+    marginBottom: SPACING.sm, borderWidth: 1, borderColor: COLORS.border,
   },
   resourceCardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   typePill: { borderRadius: RADIUS.pill, paddingHorizontal: SPACING.sm, paddingVertical: 3 },
-  typePillText: { fontSize: 11, fontWeight: '700' },
-  stateTag: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, fontWeight: '600' },
-  resourceName: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.text, marginBottom: 4 },
-  resourceDesc: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, lineHeight: 18, marginBottom: 6 },
+  typePillText: { fontSize: 12, fontWeight: '700' },
+  stateTag: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, fontWeight: '600' },
+  resourceName: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.text, marginBottom: 4 },
+  resourceDesc: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, lineHeight: 18, marginBottom: 6 },
   agesText: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, fontWeight: '500' },
 
   disclaimer: { paddingVertical: SPACING.lg },
-  disclaimerText: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, textAlign: 'center', lineHeight: 18 },
+  disclaimerText: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, textAlign: 'center', lineHeight: 19 },
 
   // Detail
-  detailContent: { padding: SPACING.lg, gap: SPACING.md },
-  detailHero: {
-    backgroundColor: '#1E3A5F', borderRadius: RADIUS.lg, padding: SPACING.lg, alignItems: 'center',
-  },
+  detailContent: { padding: SPACING.xl, gap: SPACING.md },
+  detailHero: { backgroundColor: COLORS.mint, borderRadius: 20, padding: SPACING.xl, alignItems: 'flex-start' },
   typeBadge: { borderRadius: RADIUS.pill, paddingHorizontal: SPACING.md, paddingVertical: 4, marginBottom: 8 },
   typeBadgeText: { fontSize: FONT_SIZES.sm, fontWeight: '700' },
-  detailName: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: '#fff', textAlign: 'center' },
-  detailState: { fontSize: FONT_SIZES.sm, color: 'rgba(255,255,255,0.7)', marginTop: 4 },
+  detailName: { fontSize: 20, fontWeight: '800', color: COLORS.text, lineHeight: 26 },
+  detailState: { fontSize: FONT_SIZES.sm, color: COLORS.textMid, marginTop: 4 },
 
-  infoCard: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
-    borderWidth: 1, borderColor: COLORS.border, ...SHADOWS.sm,
-  },
-  infoLabel: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.textMid, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
-  infoValue: { fontSize: FONT_SIZES.sm, color: COLORS.text, lineHeight: 20 },
+  infoCard: { backgroundColor: COLORS.white, borderRadius: 20, padding: SPACING.lg, borderWidth: 1, borderColor: COLORS.border },
+  infoLabel: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.textMid, marginBottom: 6 },
+  infoValue: { fontSize: FONT_SIZES.md, color: COLORS.text, lineHeight: 22 },
 
-  tipCard: {
-    backgroundColor: '#FFFBEB', borderRadius: RADIUS.lg, padding: SPACING.md,
-    borderWidth: 1, borderColor: '#FDE68A',
-  },
-  tipLabel: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: '#92400E', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
-  tipValue: { fontSize: FONT_SIZES.sm, color: '#78350F', lineHeight: 20 },
+  tipCard: { backgroundColor: COLORS.yellow, borderRadius: 20, padding: SPACING.lg },
+  tipLabel: { fontSize: FONT_SIZES.sm, fontWeight: '800', color: '#5C4712', marginBottom: 6 },
+  tipValue: { fontSize: FONT_SIZES.md, color: '#5C4712', lineHeight: 22 },
 
   tagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tagChip: { backgroundColor: COLORS.lavender, borderRadius: RADIUS.pill, paddingHorizontal: SPACING.sm, paddingVertical: 4 },
-  tagText: { fontSize: FONT_SIZES.xs, color: COLORS.purple, fontWeight: '600' },
+  tagText: { fontSize: FONT_SIZES.xs, color: COLORS.purpleDark, fontWeight: '600' },
 
-  callBtn: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
-    alignItems: 'center', borderWidth: 1.5, borderColor: '#1E3A5F',
-  },
-  callBtnText: { fontSize: FONT_SIZES.base, fontWeight: '600', color: '#1E3A5F' },
+  callBtn: { minHeight: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.white, borderRadius: 16, borderWidth: 1.5, borderColor: COLORS.purpleDark, paddingHorizontal: SPACING.lg },
+  callBtnText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.purpleDark, textAlign: 'center' },
 
-  webBtn: {
-    backgroundColor: '#1E3A5F', borderRadius: RADIUS.lg, padding: SPACING.md, alignItems: 'center',
-  },
-  webBtnText: { fontSize: FONT_SIZES.base, fontWeight: '700', color: '#fff' },
+  webBtn: { minHeight: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.purpleDark, borderRadius: 16, paddingHorizontal: SPACING.lg },
+  webBtnText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.white, textAlign: 'center' },
 });

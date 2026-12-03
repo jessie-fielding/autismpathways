@@ -5,6 +5,8 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SPACING, FONT_SIZES, RADIUS, SHADOWS } from '../../lib/theme';
+import { Ionicons } from '@expo/vector-icons';
+import ScreenHeader from '../../components/ScreenHeader';
 import NearMeButton from '../../components/NearMeButton';
 import { useIsPremium } from '../../hooks/useIsPremium';
 
@@ -78,16 +80,8 @@ export default function PreEtsTool() {
 
   if (selected) {
     return (
-      <View style={[s.container, { paddingTop: insets.top }]}>
-        <View style={s.header}>
-          <TouchableOpacity onPress={() => setSelected(null)} style={s.backBtn}>
-            <Text style={s.backText}>← Back</Text>
-          </TouchableOpacity>
-          <Text style={s.headerTitle}>Pre-ETS</Text>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/dashboard')}>
-            <Text style={s.homeBtn}>🏠</Text>
-          </TouchableOpacity>
-        </View>
+      <View style={s.container}>
+        <ScreenHeader title="Pre-ETS" backLabel="Back" onBack={() => setSelected(null)} />
 
         <ScrollView contentContainerStyle={s.detailContent} showsVerticalScrollIndicator={false}>
           <View style={s.detailHero}>
@@ -100,25 +94,25 @@ export default function PreEtsTool() {
 
           {selected.waitlistNote && (
             <View style={s.warningCard}>
-              <Text style={s.warningText}>⚠️ {selected.waitlistNote}</Text>
+              <Text style={s.warningText}>{selected.waitlistNote}</Text>
             </View>
           )}
 
           <Text style={s.sectionTitle}>5 Required Pre-ETS Services</Text>
           {selected.services.map((svc) => (
             <View key={svc} style={s.serviceCard}>
-              <Text style={s.serviceIcon}>{SERVICE_ICONS[svc] ?? '✅'}</Text>
+              <Ionicons name="checkmark-circle-outline" size={20} color="#0A7A5A" />
               <Text style={s.serviceText}>{svc}</Text>
             </View>
           ))}
 
           <View style={s.infoCard}>
-            <Text style={s.infoLabel}>✅ Who Qualifies</Text>
+            <Text style={s.infoLabel}>Who Qualifies</Text>
             <Text style={s.infoValue}>{selected.eligibilityNote}</Text>
           </View>
 
           <View style={s.tipCard}>
-            <Text style={s.tipLabel}>💡 Application Tip</Text>
+            <Text style={s.tipLabel}>Application Tip</Text>
             <Text style={s.tipValue}>{selected.applicationTip}</Text>
           </View>
 
@@ -126,14 +120,14 @@ export default function PreEtsTool() {
             style={s.vrBtn}
             onPress={() => Linking.openURL(selected.vrWebsite)}
           >
-            <Text style={s.vrBtnText}>Visit {selected.vrAgency.split(' ').slice(0, 3).join(' ')} →</Text>
+            <Text style={s.vrBtnText}>Visit {selected.vrAgency.split(' ').slice(0, 3).join(' ')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={s.callBtn}
             onPress={() => Linking.openURL(`tel:${selected.vrPhone}`)}
           >
-            <Text style={s.callBtnText}>📞 Call {selected.vrPhone}</Text>
+            <Text style={s.callBtnText}>Call {selected.vrPhone}</Text>
           </TouchableOpacity>
         </ScrollView>
       </View>
@@ -141,20 +135,12 @@ export default function PreEtsTool() {
   }
 
   return (
-    <View style={[s.container, { paddingTop: insets.top }]}>
-      <View style={s.header}>
-        <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Text style={s.backText}>← Back</Text>
-        </TouchableOpacity>
-        <Text style={s.headerTitle}>Pre-ETS Tool</Text>
-        <TouchableOpacity onPress={() => router.push('/(tabs)/dashboard')}>
-          <Text style={s.homeBtn}>🏠</Text>
-        </TouchableOpacity>
-      </View>
+    <View style={s.container}>
+      <ScreenHeader title="Pre-ETS Tool" backLabel="Back" onBack={() => router.back()} />
 
       {!isPremium && (
         <View style={s.premiumBanner}>
-          <Text style={s.premiumIcon}>⭐</Text>
+          <Ionicons name="star-outline" size={20} color="#7A6020" />
           <View style={{ flex: 1 }}>
             <Text style={s.premiumTitle}>Premium Feature</Text>
             <Text style={s.premiumSub}>Upgrade to access all state VR agencies and Pre-ETS application tips.</Text>
@@ -163,7 +149,7 @@ export default function PreEtsTool() {
       )}
 
       <View style={s.heroBanner}>
-        <Text style={s.heroTitle}>🎓 Pre-Employment Transition Services</Text>
+        <Text style={s.heroTitle}>Pre-Employment Transition Services</Text>
         <Text style={s.heroSub}>Free services for students with disabilities ages 14–21. Find your state's VR agency and how to apply.</Text>
       </View>
 
@@ -186,7 +172,7 @@ export default function PreEtsTool() {
         <TextInput
           style={s.searchInput}
           placeholder="Search your state..."
-          placeholderTextColor={COLORS.textLight}
+          placeholderTextColor={COLORS.textMid}
           value={search}
           onChangeText={setSearch}
           autoCorrect={false}
@@ -212,7 +198,7 @@ export default function PreEtsTool() {
               </View>
             </View>
             <View style={s.stateCardRight}>
-              {item.waitlistNote && <Text style={s.waitlistBadge}>⚠️ Waitlist</Text>}
+              {item.waitlistNote && <Text style={s.waitlistBadge}>Waitlist</Text>}
               <Text style={s.applyAge}>Apply at {item.applyAge}</Text>
             </View>
           </TouchableOpacity>
@@ -224,56 +210,29 @@ export default function PreEtsTool() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  header: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm,
-    borderBottomWidth: 1, borderBottomColor: COLORS.border,
-    backgroundColor: COLORS.white,
-  },
-  backBtn: { padding: 4 },
-  backText: { fontSize: FONT_SIZES.sm, color: COLORS.purple, fontWeight: '600' },
-  headerTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
-  homeBtn: { fontSize: 20 },
 
-  premiumBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
-    backgroundColor: '#FFF8E7', borderBottomWidth: 1, borderBottomColor: '#F5D87A',
-    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm,
-  },
-  premiumIcon: { fontSize: 20 },
-  premiumTitle: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: '#92400E' },
-  premiumSub: { fontSize: FONT_SIZES.xs, color: '#92400E' },
+  premiumBanner: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, backgroundColor: COLORS.yellow, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md },
+  premiumTitle: { fontSize: FONT_SIZES.base, fontWeight: '800', color: '#5C4712' },
+  premiumSub: { fontSize: FONT_SIZES.sm, color: '#5C4712', lineHeight: 18 },
 
-  heroBanner: {
-    backgroundColor: '#1A7A8A', padding: SPACING.lg,
-  },
-  heroTitle: { fontSize: FONT_SIZES.lg, fontWeight: '700', color: '#fff', marginBottom: 4 },
-  heroSub: { fontSize: FONT_SIZES.sm, color: 'rgba(255,255,255,0.85)' },
+  heroBanner: { backgroundColor: COLORS.blue, marginHorizontal: SPACING.xl, marginTop: SPACING.lg, borderRadius: 20, padding: SPACING.lg },
+  heroTitle: { fontSize: 20, fontWeight: '800', color: COLORS.text, marginBottom: 4 },
+  heroSub: { fontSize: FONT_SIZES.base, color: COLORS.text, lineHeight: 21 },
 
-  infoBox: {
-    backgroundColor: '#DCEEFF', paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm,
-    borderBottomWidth: 1, borderBottomColor: '#BFDBFE',
-  },
-  infoBoxText: { fontSize: FONT_SIZES.sm, color: '#1E40AF', lineHeight: 20 },
+  infoBox: { backgroundColor: COLORS.blue, borderRadius: 20, padding: SPACING.lg },
+  infoBoxText: { fontSize: FONT_SIZES.base, color: '#1E3A5F', lineHeight: 21 },
 
-  nearMeRow: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACING.md,
-    paddingHorizontal: SPACING.lg, paddingTop: SPACING.md, paddingBottom: 4,
-  },
-  orText: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, fontStyle: 'italic' },
+  nearMeRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingHorizontal: SPACING.xl, paddingTop: SPACING.md, paddingBottom: SPACING.sm },
+  orText: { fontSize: FONT_SIZES.sm, color: COLORS.textMid },
 
-  searchRow: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.sm },
-  searchInput: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.md, borderWidth: 1,
-    borderColor: COLORS.border, paddingHorizontal: SPACING.md, paddingVertical: 10,
-    fontSize: FONT_SIZES.sm, color: COLORS.text,
-  },
+  searchRow: { paddingHorizontal: SPACING.xl, paddingBottom: SPACING.md },
+  searchInput: { minHeight: 48, backgroundColor: COLORS.white, borderRadius: 14, borderWidth: 1.5, borderColor: COLORS.border, paddingHorizontal: SPACING.md, fontSize: FONT_SIZES.md, color: COLORS.text },
 
-  listContent: { paddingHorizontal: SPACING.lg, paddingBottom: SPACING.xl },
+  listContent: { paddingHorizontal: SPACING.xl, paddingBottom: SPACING.xl },
   stateCard: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
-    marginBottom: SPACING.sm, borderWidth: 1, borderColor: COLORS.border, ...SHADOWS.sm,
+    backgroundColor: COLORS.white, borderRadius: 20, padding: SPACING.lg,
+    marginBottom: SPACING.sm, borderWidth: 1, borderColor: COLORS.border,
   },
   stateCardLeft: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, flex: 1 },
   codeChip: {
@@ -281,62 +240,43 @@ const s = StyleSheet.create({
     backgroundColor: '#DCEEFF', alignItems: 'center', justifyContent: 'center',
   },
   codeText: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: '#1A7A8A' },
-  stateName: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.text },
-  agencyName: { fontSize: FONT_SIZES.xs, color: COLORS.textLight, marginTop: 2 },
+  stateName: { fontSize: FONT_SIZES.md, fontWeight: '600', color: COLORS.text },
+  agencyName: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, marginTop: 2 },
   stateCardRight: { alignItems: 'flex-end', gap: 4 },
   waitlistBadge: { fontSize: FONT_SIZES.xs, color: '#92400E' },
   applyAge: { fontSize: FONT_SIZES.xs, fontWeight: '600', color: '#1A7A8A' },
 
   // Detail view
-  detailContent: { padding: SPACING.lg, gap: SPACING.md },
-  detailHero: {
-    backgroundColor: '#1A7A8A', borderRadius: RADIUS.lg, padding: SPACING.lg, alignItems: 'center',
-  },
-  detailState: { fontSize: FONT_SIZES.xxl, fontWeight: '800', color: '#fff' },
-  detailAgency: { fontSize: FONT_SIZES.xs, color: 'rgba(255,255,255,0.8)', marginTop: 4, textAlign: 'center' },
-  ageBadge: {
-    backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: RADIUS.pill,
-    paddingHorizontal: SPACING.md, paddingVertical: 4, marginTop: 8,
-  },
-  ageBadgeText: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: '#fff' },
+  detailContent: { padding: SPACING.xl, gap: SPACING.md },
+  detailHero: { backgroundColor: COLORS.blue, borderRadius: 20, padding: SPACING.xl, alignItems: 'flex-start' },
+  detailState: { fontSize: FONT_SIZES.xxl, fontWeight: '800', color: COLORS.text },
+  detailAgency: { fontSize: FONT_SIZES.xs, color: COLORS.textMid, marginTop: 4 },
+  ageBadge: { backgroundColor: COLORS.white, borderRadius: 12, paddingHorizontal: SPACING.md, paddingVertical: 5, marginTop: SPACING.sm },
+  ageBadgeText: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: '#2C5F8A' },
 
-  warningCard: {
-    backgroundColor: '#FEF3C7', borderRadius: RADIUS.lg, padding: SPACING.md,
-    borderWidth: 1, borderColor: '#FDE68A',
-  },
-  warningText: { fontSize: FONT_SIZES.sm, color: '#92400E' },
+  warningCard: { backgroundColor: COLORS.peach, borderRadius: 20, padding: SPACING.lg },
+  warningText: { fontSize: FONT_SIZES.base, color: '#6B2F14', lineHeight: 21 },
 
-  sectionTitle: { fontSize: FONT_SIZES.base, fontWeight: '700', color: COLORS.text },
+  sectionTitle: { fontSize: 17, fontWeight: '800', color: COLORS.text },
   serviceCard: {
     flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
-    borderWidth: 1, borderColor: COLORS.border, ...SHADOWS.sm,
+    backgroundColor: COLORS.white, borderRadius: 20, padding: SPACING.lg,
+    borderWidth: 1, borderColor: COLORS.border,
   },
   serviceIcon: { fontSize: 20 },
   serviceText: { fontSize: FONT_SIZES.sm, fontWeight: '600', color: COLORS.text, flex: 1 },
 
-  infoCard: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
-    borderWidth: 1, borderColor: COLORS.border, ...SHADOWS.sm,
-  },
-  infoLabel: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: COLORS.textMid, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
-  infoValue: { fontSize: FONT_SIZES.sm, color: COLORS.text, lineHeight: 20 },
+  infoCard: { backgroundColor: COLORS.white, borderRadius: 20, padding: SPACING.lg, borderWidth: 1, borderColor: COLORS.border },
+  infoLabel: { fontSize: FONT_SIZES.sm, fontWeight: '700', color: COLORS.textMid, marginBottom: 6 },
+  infoValue: { fontSize: FONT_SIZES.md, color: COLORS.text, lineHeight: 22 },
 
-  tipCard: {
-    backgroundColor: '#FFFBEB', borderRadius: RADIUS.lg, padding: SPACING.md,
-    borderWidth: 1, borderColor: '#FDE68A',
-  },
-  tipLabel: { fontSize: FONT_SIZES.xs, fontWeight: '700', color: '#92400E', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
-  tipValue: { fontSize: FONT_SIZES.sm, color: '#78350F', lineHeight: 20 },
+  tipCard: { backgroundColor: COLORS.yellow, borderRadius: 20, padding: SPACING.lg },
+  tipLabel: { fontSize: FONT_SIZES.sm, fontWeight: '800', color: '#5C4712', marginBottom: 6 },
+  tipValue: { fontSize: FONT_SIZES.md, color: '#5C4712', lineHeight: 22 },
 
-  vrBtn: {
-    backgroundColor: '#1A7A8A', borderRadius: RADIUS.lg, padding: SPACING.md, alignItems: 'center',
-  },
-  vrBtnText: { fontSize: FONT_SIZES.base, fontWeight: '700', color: '#fff' },
+  vrBtn: { minHeight: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.purpleDark, borderRadius: 16, paddingHorizontal: SPACING.lg },
+  vrBtnText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.white, textAlign: 'center' },
 
-  callBtn: {
-    backgroundColor: COLORS.white, borderRadius: RADIUS.lg, padding: SPACING.md,
-    alignItems: 'center', borderWidth: 1.5, borderColor: '#1A7A8A',
-  },
-  callBtnText: { fontSize: FONT_SIZES.base, fontWeight: '600', color: '#1A7A8A' },
+  callBtn: { minHeight: 52, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.white, borderRadius: 16, borderWidth: 1.5, borderColor: COLORS.purpleDark, paddingHorizontal: SPACING.lg },
+  callBtnText: { fontSize: FONT_SIZES.md, fontWeight: '700', color: COLORS.purpleDark, textAlign: 'center' },
 });
